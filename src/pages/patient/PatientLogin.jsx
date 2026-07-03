@@ -18,7 +18,7 @@ export default function PatientLogin() {
     if (error) {
       alert(error.message);
     } else {
-      navigate("/patient/home");
+      navigate("/patient");
     }
     setLoading(false);
   };

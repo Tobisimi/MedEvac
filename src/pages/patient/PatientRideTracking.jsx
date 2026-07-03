@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 import {
   GoogleMap,
@@ -14,27 +14,59 @@ export default function PatientRideTracking() {
   const [ride, setRide] = useState(null);
   const [rider, setRider] = useState(null);
   const [hospital, setHospital] = useState(null);
+  const [rideError, setRideError] = useState("");
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState("");
   const [riderLocation, setRiderLocation] = useState(null);
   const [directions, setDirections] = useState(null);
   const mapRef = useRef();
 
-  // Fetch ride, rider, hospital details
+  // Fetch ride first, then conditionally fetch rider/hospital.
+  // This avoids blocking render when rider_id or hospital_id are still null.
   useEffect(() => {
-    const fetchRide = async () => {
-      const { data: rideData } = await supabase
+    if (!rideId) {
+      setRideError("Missing ride ID.");
+      return;
+    }
+
+    const fetchRideDetails = async () => {
+      const { data: rideData, error: rideFetchError } = await supabase
         .from("rides")
-        .select("*, rider:riders(*), hospital:hospitals(*)")
+        .select("*")
         .eq("id", rideId)
-        .single();
-      if (rideData) {
-        setRide(rideData);
-        if (rideData.rider) setRider(rideData.rider);
-        if (rideData.hospital) setHospital(rideData.hospital);
+        .maybeSingle();
+
+      if (rideFetchError || !rideData) {
+        setRideError("Unable to load ride details right now.");
+        return;
+      }
+
+      setRideError("");
+      setRide(rideData);
+
+      if (rideData.rider_id) {
+        const { data: riderData } = await supabase
+          .from("riders")
+          .select("*")
+          .eq("id", rideData.rider_id)
+          .maybeSingle();
+        setRider(riderData || null);
+      } else {
+        setRider(null);
+      }
+
+      if (rideData.hospital_id) {
+        const { data: hospitalData } = await supabase
+          .from("hospitals")
+          .select("*")
+          .eq("id", rideData.hospital_id)
+          .maybeSingle();
+        setHospital(hospitalData || null);
+      } else {
+        setHospital(null);
       }
     };
-    fetchRide();
+    fetchRideDetails();
 
     // Subscribe to ride status changes
     const rideSub = supabase
@@ -50,9 +82,32 @@ export default function PatientRideTracking() {
         (payload) => {
           const updatedRide = payload.new;
           setRide(updatedRide);
+
+          if (updatedRide.rider_id) {
+            supabase
+              .from("riders")
+              .select("*")
+              .eq("id", updatedRide.rider_id)
+              .maybeSingle()
+              .then(({ data }) => setRider(data || null));
+          } else {
+            setRider(null);
+          }
+
+          if (updatedRide.hospital_id) {
+            supabase
+              .from("hospitals")
+              .select("*")
+              .eq("id", updatedRide.hospital_id)
+              .maybeSingle()
+              .then(({ data }) => setHospital(data || null));
+          } else {
+            setHospital(null);
+          }
+
           if (updatedRide.status === "dropped_off") {
             alert("You have arrived. Stay safe.");
-            navigate("/patient/ride-history");
+            navigate("/patient/history");
           }
         },
       )
@@ -70,31 +125,40 @@ export default function PatientRideTracking() {
           filter: `ride_id=eq.${rideId}`,
         },
         (payload) => {
-          setMessages((prev) => [...prev, payload.new]);
+          setMessages((prev) => {
+            if (prev.some((msg) => msg.id === payload.new.id)) return prev;
+            return [...prev, payload.new];
+          });
         },
       )
       .subscribe();
 
-    // Poll rider location every 3 seconds
-    const interval = setInterval(async () => {
-      if (rider?.id) {
-        const { data } = await supabase
-          .from("riders")
-          .select("current_lat, current_lng")
-          .eq("id", rider.id)
-          .single();
-        if (data?.current_lat && data?.current_lng) {
-          setRiderLocation({ lat: data.current_lat, lng: data.current_lng });
-        }
-      }
-    }, 3000);
-
     return () => {
       supabase.removeChannel(rideSub);
       supabase.removeChannel(msgSub);
-      clearInterval(interval);
     };
-  }, [rideId, rider?.id, navigate]);
+  }, [rideId, navigate]);
+
+  // Poll rider GPS while assigned (riders table — separate from rides/messages realtime)
+  useEffect(() => {
+    if (!rider?.id) return;
+
+    const fetchRiderLocation = async () => {
+      const { data } = await supabase
+        .from("riders")
+        .select("current_lat, current_lng")
+        .eq("id", rider.id)
+        .maybeSingle();
+      if (data?.current_lat && data?.current_lng) {
+        setRiderLocation({ lat: data.current_lat, lng: data.current_lng });
+      }
+    };
+
+    fetchRiderLocation();
+    const interval = setInterval(fetchRiderLocation, 5000);
+
+    return () => clearInterval(interval);
+  }, [rider?.id]);
 
   // Fetch messages
   useEffect(() => {
@@ -109,65 +173,141 @@ export default function PatientRideTracking() {
     fetchMessages();
   }, [rideId]);
 
-  // Calculate directions when rider location and patient location exist
+  // Calculate directions — rider→patient before pickup, current→hospital after pickup
   useEffect(() => {
-    if (!riderLocation || !ride?.patient_lat || !ride?.patient_lng) return;
-    const directionsService = new google.maps.DirectionsService();
-    directionsService.route(
-      {
-        origin: { lat: riderLocation.lat, lng: riderLocation.lng },
-        destination: { lat: ride.patient_lat, lng: ride.patient_lng },
-        travelMode: google.maps.TravelMode.DRIVING,
-      },
-      (result, status) => {
-        if (status === "OK") setDirections(result);
-      },
-    );
-  }, [riderLocation, ride]);
+    if (!ride || !window.google?.maps) return;
+
+    let origin = null;
+    let destination = null;
+
+    if (ride.status === "picked_up" && hospital?.lat) {
+      origin = riderLocation || {
+        lat: ride.patient_lat,
+        lng: ride.patient_lng,
+      };
+      destination = { lat: hospital.lat, lng: hospital.lng };
+    } else if (riderLocation && ride.patient_lat) {
+      origin = riderLocation;
+      destination = { lat: ride.patient_lat, lng: ride.patient_lng };
+    }
+
+    if (!origin || !destination) return;
+
+    const updateDirections = () => {
+      const directionsService = new google.maps.DirectionsService();
+      directionsService.route(
+        {
+          origin,
+          destination,
+          travelMode: google.maps.TravelMode.DRIVING,
+        },
+        (result, status) => {
+          if (status === "OK") setDirections(result);
+        },
+      );
+    };
+
+    updateDirections();
+    const etaInterval = setInterval(updateDirections, 30000);
+    return () => clearInterval(etaInterval);
+  }, [riderLocation, ride, hospital]);
 
   const sendMessage = async () => {
-    if (!newMessage.trim()) return;
+    if (!newMessage.trim() || ride?.status === "cancelled") return;
+
+    const content = newMessage.trim();
     const { error } = await supabase.from("messages").insert({
       ride_id: rideId,
       sender_role: "patient",
-      content: newMessage,
+      content,
     });
     if (!error) setNewMessage("");
   };
 
   const reportWrongRider = async () => {
-    await supabase.from("wrong_rider_reports").insert({
-      ride_id: rideId,
-      patient_id: ride?.patient_id,
-    });
-    await supabase
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const patientId = ride?.patient_id || user?.id;
+
+    if (!patientId) {
+      alert("Unable to send alert. Please try again.");
+      return;
+    }
+
+    const { error: reportError } = await supabase
+      .from("wrong_rider_reports")
+      .insert({
+        ride_id: rideId,
+        patient_id: patientId,
+      });
+
+    if (reportError) {
+      alert("Unable to send alert. Please try again.");
+      return;
+    }
+
+    const { error: cancelError } = await supabase
       .from("rides")
       .update({ status: "cancelled" })
       .eq("id", rideId);
-    alert("Alert sent to MedEvac team. Do not enter the vehicle.");
-    navigate("/patient/home");
+
+    if (cancelError) {
+      alert("Alert sent, but we could not update ride status.");
+      return;
+    }
+
+    alert("Alert sent to MedEvac team. Do NOT enter the vehicle.");
+    navigate("/patient");
   };
+
+  const showWrongRiderButton =
+    rider && ["accepted", "picked_up"].includes(ride?.status);
+
+  const etaText = directions?.routes?.[0]?.legs?.[0]?.duration?.text
+    ? directions.routes[0].legs[0].duration.text
+    : riderLocation
+      ? "Calculating..."
+      : "Waiting for rider";
 
   const mapContainerStyle = { width: "100%", height: "400px" };
   const center = { lat: ride?.patient_lat || 0, lng: ride?.patient_lng || 0 };
 
+  if (rideError) return <div className="p-4 text-red-600">{rideError}</div>;
   if (!ride) return <div className="p-4">Loading ride details...</div>;
 
   return (
     <div className="min-h-screen bg-gray-100 pb-20">
       {/* Rider info header */}
       <div className="bg-white p-4 shadow flex items-center gap-4">
-        <img
-          src={rider?.profile_photo_url || "/default-avatar.png"}
-          className="w-16 h-16 rounded-full"
-          alt="Rider"
-        />
-        <div>
-          <h2 className="font-bold text-lg">{rider?.full_name || "Rider"}</h2>
-          <p className="text-gray-600">
-            Plate: {rider?.vehicle_plate_number || "N/A"}
-          </p>
-        </div>
+        {rider ? (
+          <>
+            {rider.profile_photo_url ? (
+              <img
+                src={rider.profile_photo_url}
+                className="w-16 h-16 rounded-full object-cover border-2 border-red-600"
+                alt={rider.full_name}
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center font-bold text-xl border-2 border-red-600">
+                {rider.full_name?.charAt(0) || "R"}
+              </div>
+            )}
+            <div>
+              <h2 className="font-bold text-lg">{rider.full_name}</h2>
+              <p className="text-gray-600">
+                Plate: {rider.vehicle_plate_number}
+              </p>
+            </div>
+          </>
+        ) : (
+          <div>
+            <h2 className="font-bold text-lg text-amber-600">
+              Finding your rider...
+            </h2>
+            <p className="text-gray-600">A rider will be assigned shortly.</p>
+          </div>
+        )}
       </div>
 
       {/* Map */}
@@ -203,7 +343,25 @@ export default function PatientRideTracking() {
       {/* Status & ETA */}
       <div className="bg-white p-4 m-4 rounded shadow">
         <p className="font-bold">Status: {ride.status}</p>
-        <p>ETA: {riderLocation ? "Calculating..." : "Waiting for rider"}</p>
+        <Link
+          to="/patient/ai-assistant"
+          className="inline-block mt-2 text-sm text-red-600 font-medium"
+        >
+          AI First-Aid Assistant — get help while you wait
+        </Link>
+        {ride.hospital_notified && (
+          <p className="text-green-700 font-semibold mt-1">
+            Hospital Notified ✓
+          </p>
+        )}
+        {ride.status === "picked_up" && rider && hospital && (
+          <p className="mt-2">
+            {rider.full_name} has picked you up. Heading to {hospital.name}.
+          </p>
+        )}
+        <p className="mt-1">
+          ETA: {etaText}
+        </p>
       </div>
 
       {/* Chat */}
@@ -226,12 +384,17 @@ export default function PatientRideTracking() {
             type="text"
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") sendMessage();
+            }}
             className="flex-1 border p-2 rounded"
             placeholder="Type a message..."
+            disabled={ride.status === "cancelled"}
           />
           <button
             onClick={sendMessage}
-            className="bg-blue-600 text-white px-4 rounded"
+            disabled={ride.status === "cancelled"}
+            className="bg-blue-600 text-white px-4 rounded disabled:opacity-50"
           >
             Send
           </button>
@@ -239,14 +402,16 @@ export default function PatientRideTracking() {
       </div>
 
       {/* Wrong rider button */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t">
-        <button
-          onClick={reportWrongRider}
-          className="w-full bg-red-600 text-white py-3 rounded font-bold"
-        >
-          ⚠️ This is NOT my rider
-        </button>
-      </div>
+      {showWrongRiderButton && (
+        <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t">
+          <button
+            onClick={reportWrongRider}
+            className="w-full bg-red-600 text-white py-3 rounded font-bold"
+          >
+            ⚠️ This is NOT my rider
+          </button>
+        </div>
+      )}
     </div>
   );
 }
