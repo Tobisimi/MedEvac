@@ -1,5 +1,14 @@
 import { useState, useEffect, Fragment } from "react";
+import { Users } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { useToast } from "../../context/ToastContext";
+import Card, { CardTitle } from "../../components/ui/Card";
+import Button from "../../components/ui/Button";
+import StatusPill from "../../components/ui/StatusPill";
+import { SkeletonCard } from "../../components/ui/Skeleton";
+
+const selectClassName =
+  "w-full min-h-touch px-2 py-1.5 rounded-lg border border-border bg-surface-card text-navy text-sm focus:border-info focus:ring-1 focus:ring-info";
 
 export default function AdminRiders() {
   const [riders, setRiders] = useState([]);
@@ -8,6 +17,7 @@ export default function AdminRiders() {
   const [rejections, setRejections] = useState([]);
   const [absences, setAbsences] = useState([]);
   const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
 
   const fetchRiders = async () => {
     const [{ data: riderData }, { data: zoneData }] = await Promise.all([
@@ -59,181 +69,209 @@ export default function AdminRiders() {
     setAbsences(absenceData || []);
   };
 
-  const updateRider = async (riderId, updates) => {
+  const updateRider = async (riderId, updates, successMessage) => {
     const { error } = await supabase
       .from("riders")
       .update(updates)
       .eq("id", riderId);
     if (error) {
-      alert(error.message);
+      toast(error.message, "error");
       return;
     }
+    if (successMessage) toast(successMessage, "success");
     fetchRiders();
   };
 
-  const approveRider = (riderId) =>
-    updateRider(riderId, { is_verified: true });
-
-  const suspendRider = (riderId) =>
-    updateRider(riderId, { status: "suspended" });
-
-  const issueWarning = async (riderId, currentCount) => {
-    await updateRider(riderId, { warning_count: (currentCount || 0) + 1 });
-  };
-
-  const changeZone = (riderId, zoneId) => {
-    updateRider(riderId, { zone_id: zoneId || null });
-  };
-
-  if (loading) return <p>Loading riders...</p>;
+  if (loading) {
+    return (
+      <div className="space-y-3">
+        <SkeletonCard />
+        <SkeletonCard />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-bold text-[#1A1A2E]">Rider Management</h2>
+      <h2 className="text-xl font-bold text-navy">Rider management</h2>
 
-      <div className="bg-white rounded-lg shadow overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 border-b">
-            <tr>
-              <th className="text-left p-3">Name</th>
-              <th className="text-left p-3">Zone</th>
-              <th className="text-left p-3">Status</th>
-              <th className="text-left p-3">Verified</th>
-              <th className="text-left p-3">Warnings</th>
-              <th className="text-left p-3">Monthly Trips</th>
-              <th className="text-left p-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {riders.map((rider) => (
-              <Fragment key={rider.id}>
-                <tr className="border-b hover:bg-gray-50">
-                  <td className="p-3 font-medium">{rider.full_name}</td>
-                  <td className="p-3">
-                    <select
-                      value={rider.zone_id || ""}
-                      onChange={(e) => changeZone(rider.id, e.target.value)}
-                      className="border rounded p-1"
-                    >
-                      <option value="">Unassigned</option>
-                      {zones.map((zone) => (
-                        <option key={zone.id} value={zone.id}>
-                          {zone.name}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="p-3 capitalize">{rider.status}</td>
-                  <td className="p-3">
-                    {rider.is_verified ? (
-                      <span className="text-green-700 font-medium">Yes</span>
-                    ) : (
-                      <span className="text-gray-500">No</span>
-                    )}
-                  </td>
-                  <td className="p-3">{rider.warning_count || 0}</td>
-                  <td className="p-3">{rider.monthly_trips_count || 0}</td>
-                  <td className="p-3">
-                    <div className="flex flex-wrap gap-2">
-                      {!rider.is_verified && (
-                        <ActionButton
-                          label="Approve"
-                          onClick={() => approveRider(rider.id)}
-                          color="green"
-                        />
-                      )}
-                      <ActionButton
-                        label="Warn"
-                        onClick={() =>
-                          issueWarning(rider.id, rider.warning_count)
+      <Card padding={false} className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm min-w-[720px]">
+            <thead className="bg-surface border-b border-border">
+              <tr>
+                <th className="text-left p-3 font-semibold text-navy">Name</th>
+                <th className="text-left p-3 font-semibold text-navy">Zone</th>
+                <th className="text-left p-3 font-semibold text-navy">Status</th>
+                <th className="text-left p-3 font-semibold text-navy">Verified</th>
+                <th className="text-left p-3 font-semibold text-navy">Warnings</th>
+                <th className="text-left p-3 font-semibold text-navy">Trips</th>
+                <th className="text-left p-3 font-semibold text-navy">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {riders.map((rider) => (
+                <Fragment key={rider.id}>
+                  <tr className="border-b border-border hover:bg-surface/80">
+                    <td className="p-3 font-medium text-navy">{rider.full_name}</td>
+                    <td className="p-3">
+                      <select
+                        value={rider.zone_id || ""}
+                        onChange={(e) =>
+                          updateRider(
+                            rider.id,
+                            { zone_id: e.target.value || null },
+                            "Zone updated",
+                          )
                         }
-                        color="amber"
-                      />
-                      {rider.status !== "suspended" && (
-                        <ActionButton
-                          label="Suspend"
-                          onClick={() => suspendRider(rider.id)}
-                          color="red"
-                        />
+                        className={selectClassName}
+                        aria-label={`Zone for ${rider.full_name}`}
+                      >
+                        <option value="">Unassigned</option>
+                        {zones.map((zone) => (
+                          <option key={zone.id} value={zone.id}>
+                            {zone.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="p-3">
+                      <StatusPill status={rider.status} />
+                    </td>
+                    <td className="p-3">
+                      {rider.is_verified ? (
+                        <span className="text-success font-medium text-xs">
+                          Verified
+                        </span>
+                      ) : (
+                        <span className="text-muted text-xs">Pending</span>
                       )}
-                      <ActionButton
-                        label="Details"
-                        onClick={() => loadRiderDetails(rider.id)}
-                        color="gray"
-                      />
-                    </div>
-                  </td>
-                </tr>
-                {expandedRiderId === rider.id && (
-                  <tr>
-                    <td colSpan={7} className="p-4 bg-gray-50">
-                      <div className="grid md:grid-cols-2 gap-4">
-                        <div>
-                          <h3 className="font-bold mb-2">Rejection History</h3>
-                          {rejections.length === 0 ? (
-                            <p className="text-gray-500 text-sm">None</p>
-                          ) : (
-                            <ul className="space-y-1 text-sm">
-                              {rejections.map((r) => (
-                                <li key={r.id} className="border-b pb-1">
-                                  {r.reason_given} —{" "}
-                                  {new Date(r.timestamp).toLocaleString()}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                        <div>
-                          <h3 className="font-bold mb-2">Absence Requests</h3>
-                          {absences.length === 0 ? (
-                            <p className="text-gray-500 text-sm">None</p>
-                          ) : (
-                            <ul className="space-y-1 text-sm">
-                              {absences.map((a) => (
-                                <li key={a.id} className="border-b pb-1">
-                                  {a.shift_date}: {a.reason} —{" "}
-                                  {new Date(a.submitted_at).toLocaleString()}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
+                    </td>
+                    <td className="p-3 text-navy">{rider.warning_count || 0}</td>
+                    <td className="p-3 text-navy">
+                      {rider.monthly_trips_count || 0}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {!rider.is_verified && (
+                          <Button
+                            size="sm"
+                            variant="success"
+                            onClick={() =>
+                              updateRider(rider.id, { is_verified: true }, "Rider approved")
+                            }
+                          >
+                            Approve
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            updateRider(
+                              rider.id,
+                              { warning_count: (rider.warning_count || 0) + 1 },
+                              "Warning issued",
+                            )
+                          }
+                        >
+                          Warn
+                        </Button>
+                        {rider.status !== "suspended" && (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() =>
+                              updateRider(
+                                rider.id,
+                                { status: "suspended" },
+                                "Rider suspended",
+                              )
+                            }
+                          >
+                            Suspend
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => loadRiderDetails(rider.id)}
+                        >
+                          {expandedRiderId === rider.id ? "Hide" : "Details"}
+                        </Button>
                       </div>
-                      <p className="text-xs text-gray-500 mt-2">
-                        Shift schedule:{" "}
-                        {rider.shift_schedule
-                          ? JSON.stringify(rider.shift_schedule)
-                          : "Not set"}
-                      </p>
                     </td>
                   </tr>
-                )}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
+                  {expandedRiderId === rider.id && (
+                    <tr>
+                      <td colSpan={7} className="p-4 bg-surface">
+                        <div className="grid md:grid-cols-2 gap-4">
+                          <div>
+                            <h3 className="font-semibold text-navy mb-2">
+                              Rejection history
+                            </h3>
+                            {rejections.length === 0 ? (
+                              <p className="text-muted text-sm">None recorded</p>
+                            ) : (
+                              <ul className="space-y-2 text-sm">
+                                {rejections.map((r) => (
+                                  <li
+                                    key={r.id}
+                                    className="border-b border-border pb-2 text-navy"
+                                  >
+                                    {r.reason_given}
+                                    <span className="block text-xs text-muted mt-0.5">
+                                      {new Date(r.timestamp).toLocaleString()}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                          <div>
+                            <h3 className="font-semibold text-navy mb-2">
+                              Absence requests
+                            </h3>
+                            {absences.length === 0 ? (
+                              <p className="text-muted text-sm">None recorded</p>
+                            ) : (
+                              <ul className="space-y-2 text-sm">
+                                {absences.map((a) => (
+                                  <li
+                                    key={a.id}
+                                    className="border-b border-border pb-2 text-navy"
+                                  >
+                                    {a.shift_date}: {a.reason}
+                                    <span className="block text-xs text-muted mt-0.5">
+                                      {new Date(a.submitted_at).toLocaleString()}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-xs text-muted mt-3">
+                          Shift schedule:{" "}
+                          {rider.shift_schedule
+                            ? JSON.stringify(rider.shift_schedule)
+                            : "Not set"}
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {riders.length === 0 && (
-          <p className="p-4 text-gray-500">No riders found in database.</p>
+          <div className="p-8 text-center">
+            <Users className="w-10 h-10 text-muted mx-auto mb-3" aria-hidden />
+            <p className="text-muted">No riders found.</p>
+          </div>
         )}
-      </div>
+      </Card>
     </div>
-  );
-}
-
-function ActionButton({ label, onClick, color }) {
-  const colors = {
-    green: "bg-green-600 hover:bg-green-700",
-    amber: "bg-amber-500 hover:bg-amber-600",
-    red: "bg-red-600 hover:bg-red-700",
-    gray: "bg-gray-500 hover:bg-gray-600",
-  };
-
-  return (
-    <button
-      onClick={onClick}
-      className={`text-white px-2 py-1 rounded text-xs font-medium ${colors[color]}`}
-    >
-      {label}
-    </button>
   );
 }

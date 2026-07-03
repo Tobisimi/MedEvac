@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Button from "./ui/Button";
 
 export default function InstallPrompt() {
   const [promptEvent, setPromptEvent] = useState(null);
@@ -37,21 +38,24 @@ export default function InstallPrompt() {
 
   if (promptEvent) {
     return (
-      <div className="bg-[#1A1A2E] text-white p-3 flex items-center justify-between gap-2">
-        <span className="text-sm">Add MedEvac to your phone</span>
-        <div className="flex gap-2">
-          <button
+      <div className="bg-navy text-white p-3 flex items-center justify-between gap-3">
+        <span className="text-sm font-medium">Add MedEvac to your phone</span>
+        <div className="flex gap-2 shrink-0">
+          <Button
+            variant="emergency"
+            size="sm"
             onClick={handleInstall}
-            className="bg-[#C0392B] px-3 py-1 rounded text-sm font-bold"
           >
             Install
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-white hover:bg-white/10"
             onClick={() => setDismissed(true)}
-            className="text-sm opacity-70"
           >
             Later
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -59,11 +63,14 @@ export default function InstallPrompt() {
 
   if (showIosHint) {
     return (
-      <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3 text-sm">
-        Tap Share → Add to Home Screen to install MedEvac on iOS.
+      <div className="bg-warning-light border-b border-warning/30 text-warning px-4 py-3 text-sm flex items-start justify-between gap-2">
+        <span>
+          Tap Share, then Add to Home Screen to install MedEvac on iOS.
+        </span>
         <button
+          type="button"
           onClick={() => setShowIosHint(false)}
-          className="ml-2 underline"
+          className="shrink-0 underline font-medium hover:opacity-80"
         >
           Dismiss
         </button>

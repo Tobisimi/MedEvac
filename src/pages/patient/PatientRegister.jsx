@@ -1,6 +1,12 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
-import { useNavigate } from "react-router-dom";
+import { useToast } from "../../context/ToastContext";
+import AuthShell from "../../components/layout/AuthShell";
+import Input from "../../components/ui/Input";
+import Button from "../../components/ui/Button";
+import Badge from "../../components/ui/Badge";
+import { cn } from "../../lib/cn";
 
 const MEDICAL_CONDITION_OPTIONS = [
   "Asthma",
@@ -10,6 +16,9 @@ const MEDICAL_CONDITION_OPTIONS = [
   "Epilepsy",
   "Allergies",
 ];
+
+const selectClassName =
+  "w-full min-h-touch px-3 py-2 rounded-lg border border-border bg-surface-card text-navy focus:border-info focus:ring-1 focus:ring-info";
 
 export default function PatientRegister() {
   const [email, setEmail] = useState("");
@@ -24,7 +33,9 @@ export default function PatientRegister() {
   const [emergencyContactName, setEmergencyContactName] = useState("");
   const [emergencyContactPhone, setEmergencyContactPhone] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   const toggleCondition = (condition) => {
     setConditions((prev) =>
@@ -36,6 +47,7 @@ export default function PatientRegister() {
 
   const handleRegister = async (e) => {
     e.preventDefault();
+    setError("");
     setLoading(true);
 
     const { data: authData, error: authError } = await supabase.auth.signUp({
@@ -44,13 +56,16 @@ export default function PatientRegister() {
     });
 
     if (authError) {
-      alert(authError.message);
+      setError(authError.message);
+      toast(authError.message, "error");
       setLoading(false);
       return;
     }
 
     if (!authData?.user?.id) {
-      alert("Registration did not return a user ID. Please try again.");
+      const msg = "Registration did not return a user ID. Please try again.";
+      setError(msg);
+      toast(msg, "error");
       setLoading(false);
       return;
     }
@@ -84,142 +99,179 @@ export default function PatientRegister() {
 
     if (insertError) {
       await supabase.auth.signOut();
-      alert(
-        `Registration failed: ${insertError.message}. No account was created. Please try again.`,
-      );
+      const msg = `Registration failed: ${insertError.message}. No account was created. Please try again.`;
+      setError(msg);
+      toast(msg, "error");
       setLoading(false);
       return;
     }
 
+    toast("Account created successfully", "success");
     navigate("/patient");
     setLoading(false);
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <h1 className="text-2xl font-bold text-[#C0392B] text-center">MedEvac</h1>
-        <h2 className="text-xl text-center mb-4">Register</h2>
-        <form onSubmit={handleRegister} className="space-y-3">
-          <input
-            type="email"
-            placeholder="Email *"
-            required
-            className="w-full p-2 border rounded"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+    <AuthShell
+      title="Register"
+      subtitle="Create your patient account"
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link to="/patient/login" className="text-emergency font-medium">
+            Login
+          </Link>
+        </>
+      }
+    >
+      <form
+        onSubmit={handleRegister}
+        className="space-y-4 max-h-[60vh] overflow-y-auto pr-1"
+      >
+        <Input
+          label="Email"
+          type="email"
+          name="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Input
+          label="Password"
+          type="password"
+          name="password"
+          required
+          hint="Minimum 6 characters"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <Input
+          label="Full Name"
+          type="text"
+          name="fullName"
+          required
+          autoComplete="name"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+        />
+        <Input
+          label="Phone Number"
+          type="tel"
+          name="phoneNumber"
+          required
+          autoComplete="tel"
+          value={phoneNumber}
+          onChange={(e) => setPhoneNumber(e.target.value)}
+        />
+
+        <div className="grid grid-cols-2 gap-3">
+          <Input
+            label="Age"
+            type="number"
+            name="age"
+            min="0"
+            value={age}
+            onChange={(e) => setAge(e.target.value)}
           />
-          <input
-            type="password"
-            placeholder="Password (min 6 chars) *"
-            required
-            className="w-full p-2 border rounded"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <input
-            type="text"
-            placeholder="Full Name *"
-            required
-            className="w-full p-2 border rounded"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-          />
-          <input
-            type="tel"
-            placeholder="Phone Number *"
-            required
-            className="w-full p-2 border rounded"
-            value={phoneNumber}
-            onChange={(e) => setPhoneNumber(e.target.value)}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              placeholder="Age"
-              min="0"
-              className="w-full p-2 border rounded"
-              value={age}
-              onChange={(e) => setAge(e.target.value)}
-            />
+          <div className="space-y-1">
+            <label htmlFor="gender" className="block text-sm font-medium text-navy">
+              Gender
+            </label>
             <select
-              className="w-full p-2 border rounded"
+              id="gender"
+              className={selectClassName}
               value={gender}
               onChange={(e) => setGender(e.target.value)}
             >
-              <option value="">Gender</option>
+              <option value="">Select</option>
               <option value="Female">Female</option>
               <option value="Male">Male</option>
               <option value="Other">Other</option>
             </select>
           </div>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="bloodGroup" className="block text-sm font-medium text-navy">
+            Blood Group
+          </label>
           <select
-            className="w-full p-2 border rounded"
+            id="bloodGroup"
+            className={selectClassName}
             value={bloodGroup}
             onChange={(e) => setBloodGroup(e.target.value)}
           >
-            <option value="">Blood Group</option>
+            <option value="">Select</option>
             {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((bg) => (
               <option key={bg} value={bg}>
                 {bg}
               </option>
             ))}
           </select>
-          <div>
-            <p className="text-sm font-medium mb-1">Medical conditions (optional)</p>
-            <div className="flex flex-wrap gap-2">
-              {MEDICAL_CONDITION_OPTIONS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => toggleCondition(c)}
-                  className={`px-2 py-1 rounded text-sm border ${
-                    conditions.includes(c)
-                      ? "bg-red-100 border-red-400"
-                      : "bg-white"
-                  }`}
+        </div>
+
+        <div>
+          <p className="text-sm font-medium text-navy mb-2">
+            Medical conditions (optional)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {MEDICAL_CONDITION_OPTIONS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => toggleCondition(c)}
+                className="min-h-touch"
+                aria-pressed={conditions.includes(c)}
+              >
+                <Badge
+                  variant={conditions.includes(c) ? "danger" : "default"}
+                  className={cn(
+                    "cursor-pointer min-h-touch px-3 py-2 normal-case tracking-normal",
+                    !conditions.includes(c) && "border border-border",
+                  )}
                 >
                   {c}
-                </button>
-              ))}
-            </div>
-            <input
-              type="text"
-              placeholder="Other condition"
-              className="w-full p-2 border rounded mt-2"
-              value={otherCondition}
-              onChange={(e) => setOtherCondition(e.target.value)}
-            />
+                </Badge>
+              </button>
+            ))}
           </div>
-          <input
+          <Input
+            label="Other condition"
             type="text"
-            placeholder="Emergency contact name"
-            className="w-full p-2 border rounded"
-            value={emergencyContactName}
-            onChange={(e) => setEmergencyContactName(e.target.value)}
+            name="otherCondition"
+            className="mt-2"
+            value={otherCondition}
+            onChange={(e) => setOtherCondition(e.target.value)}
           />
-          <input
-            type="tel"
-            placeholder="Emergency contact phone"
-            className="w-full p-2 border rounded"
-            value={emergencyContactPhone}
-            onChange={(e) => setEmergencyContactPhone(e.target.value)}
-          />
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-[#C0392B] text-white py-3 rounded font-bold min-h-[48px]"
-          >
-            {loading ? "Creating account..." : "Register"}
-          </button>
-        </form>
-        <p className="text-center mt-4">
-          Already have an account?{" "}
-          <a href="/patient/login" className="text-red-600">
-            Login
-          </a>
-        </p>
-      </div>
-    </div>
+        </div>
+
+        <Input
+          label="Emergency contact name"
+          type="text"
+          name="emergencyContactName"
+          value={emergencyContactName}
+          onChange={(e) => setEmergencyContactName(e.target.value)}
+        />
+        <Input
+          label="Emergency contact phone"
+          type="tel"
+          name="emergencyContactPhone"
+          value={emergencyContactPhone}
+          onChange={(e) => setEmergencyContactPhone(e.target.value)}
+        />
+
+        {error && (
+          <p className="text-sm text-emergency" role="alert">
+            {error}
+          </p>
+        )}
+
+        <Button type="submit" variant="emergency" size="block" loading={loading}>
+          Register
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

@@ -4,6 +4,15 @@ import { subscribeRiderPush } from "../../lib/pushNotifications";
 import { haversineKm, estimateTravelMinutes } from "../../lib/geo";
 import { useNavigate } from "react-router-dom";
 import InstallPrompt from "../../components/InstallPrompt";
+import PageHeader from "../../components/layout/PageHeader";
+import Button from "../../components/ui/Button";
+import Card, { CardTitle } from "../../components/ui/Card";
+import Input from "../../components/ui/Input";
+import Textarea from "../../components/ui/Textarea";
+import StatusPill from "../../components/ui/StatusPill";
+import { useToast } from "../../context/ToastContext";
+import { MapPin, Clock } from "lucide-react";
+import { cn } from "../../lib/cn";
 
 export default function RiderHome() {
   const [isOnDuty, setIsOnDuty] = useState(false);
@@ -21,6 +30,7 @@ export default function RiderHome() {
   const rideRequestRef = useRef(null);
   const geoWatchRef = useRef(null);
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   useEffect(() => {
     rideRequestRef.current = rideRequest;
@@ -104,7 +114,7 @@ export default function RiderHome() {
 
   const submitRejection = async () => {
     if (!rejectReason.trim()) {
-      alert("Please provide a reason for rejecting this emergency.");
+      toast("Please provide a reason for rejecting this emergency.", "warning");
       return;
     }
     if (!rideRequest || !riderId) return;
@@ -148,7 +158,10 @@ export default function RiderHome() {
         .maybeSingle();
 
       if (riderError || !rider) {
-        alert("Rider profile not found. Please contact MedEvac support.");
+        toast(
+          "Rider profile not found. Please contact MedEvac support.",
+          "error",
+        );
         return;
       }
 
@@ -165,7 +178,7 @@ export default function RiderHome() {
       }
     };
     getRider();
-  }, []);
+  }, [toast]);
 
   const startGpsBroadcast = useCallback(() => {
     if (!navigator.geolocation || !riderId) return;
@@ -288,7 +301,7 @@ export default function RiderHome() {
       .eq("id", rideRequest.id);
 
     if (error) {
-      alert("Error: " + error.message);
+      toast(`Error: ${error.message}`, "error");
     } else {
       countdownHandledRef.current = true;
       navigate(`/rider/active-ride/${rideRequest.id}`);
@@ -368,143 +381,177 @@ export default function RiderHome() {
       ? estimateTravelMinutes(requestDistance)
       : null;
 
-  return (
-    <div className="min-h-screen bg-gray-100 p-4 pb-24">
-      <InstallPrompt />
-      <div className="bg-white rounded-lg p-6 max-w-md mx-auto">
-        <h1 className="text-2xl font-bold text-center text-[#1A1A2E]">
-          Rider Dashboard
-        </h1>
-        {zoneInfo?.name && (
-          <p className="text-center text-gray-600 mt-1">Zone: {zoneInfo.name}</p>
-        )}
+  const dutyStatus = isOnDuty ? "available" : "unavailable";
 
-        <div className="mt-6 flex justify-between items-center">
-          <span className="font-semibold">Shift:</span>
-          <button
-            onClick={handleDutyToggle}
-            className={`px-6 py-3 rounded font-bold min-h-[48px] ${
-              isOnDuty
-                ? "bg-[#1E8449] text-white"
-                : "bg-gray-400 text-white"
-            }`}
-          >
-            {isOnDuty ? "ON DUTY" : "GO ON DUTY"}
-          </button>
-        </div>
+  return (
+    <div className="page-shell">
+      <InstallPrompt />
+      <PageHeader
+        variant="navy"
+        title="Rider dashboard"
+        subtitle={zoneInfo?.name ? `Zone: ${zoneInfo.name}` : "Emergency response"}
+      />
+
+      <div className="page-main space-y-4">
+        <Card>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <p className="text-sm text-muted mb-1">Shift status</p>
+              <StatusPill status={dutyStatus} />
+            </div>
+            <Button
+              variant={isOnDuty ? "success" : "primary"}
+              size="lg"
+              className="w-full sm:w-auto min-w-[180px]"
+              onClick={handleDutyToggle}
+            >
+              {isOnDuty ? "On duty" : "Go on duty"}
+            </Button>
+          </div>
+        </Card>
 
         {rideRequest && isOnDuty && (
-          <div className="mt-6 border-2 border-[#C0392B] rounded-lg p-4 bg-red-50">
-            <h2 className="text-xl font-bold text-[#C0392B]">
-              EMERGENCY REQUEST!
-            </h2>
-            <p className="text-lg font-semibold text-red-700 mt-2">
-              {secondsLeft}s to respond
-            </p>
+          <Card className="border-2 border-emergency bg-emergency-light/40">
+            <div className="flex items-start justify-between gap-3 mb-3">
+              <CardTitle className="text-emergency-dark">
+                Emergency request
+              </CardTitle>
+              <StatusPill status="pending" />
+            </div>
+
+            <div
+              className={cn(
+                "flex items-center gap-2 text-2xl font-bold text-emergency-dark mb-3",
+                secondsLeft <= 15 && "animate-pulse",
+              )}
+            >
+              <Clock className="w-6 h-6 shrink-0" aria-hidden />
+              <span>{secondsLeft}s to respond</span>
+            </div>
+
             {rideRequest.landmark_note && (
-              <p className="font-bold mt-2 text-lg">
-                Landmark: {rideRequest.landmark_note}
+              <p className="font-semibold text-navy flex items-start gap-2">
+                <MapPin className="w-4 h-4 mt-1 shrink-0 text-emergency" aria-hidden />
+                {rideRequest.landmark_note}
               </p>
             )}
+
             {requestDistance != null && (
-              <p className="mt-2">
-                Distance: {requestDistance.toFixed(1)} km · ETA: ~{requestEta}{" "}
-                min
+              <p className="text-sm text-muted mt-2">
+                Distance: {requestDistance.toFixed(1)} km · ETA: ~{requestEta} min
               </p>
             )}
+
             {rideRequest.patient_lat && rideRequest.patient_lng && (
               <a
                 href={`https://www.google.com/maps/dir/?api=1&destination=${rideRequest.patient_lat},${rideRequest.patient_lng}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-block mt-2 text-blue-700 underline text-sm"
+                className="inline-block mt-2 text-sm text-info font-medium hover:underline"
               >
                 Preview patient location on map
               </a>
             )}
 
             {!showRejectForm ? (
-              <div className="flex gap-3 mt-4">
-                <button
+              <div className="flex flex-col sm:flex-row gap-3 mt-4">
+                <Button
+                  variant="success"
+                  size="lg"
+                  className="flex-1 min-h-emergency"
                   onClick={acceptRide}
-                  className="bg-[#1E8449] text-white px-6 rounded font-bold flex-1 min-h-[64px] text-lg"
                 >
-                  ACCEPT
-                </button>
-                <button
+                  Accept
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  className="flex-1"
                   onClick={() => setShowRejectForm(true)}
-                  className="bg-gray-500 text-white px-4 rounded flex-1 min-h-[48px]"
                 >
-                  REJECT
-                </button>
+                  Reject
+                </Button>
               </div>
             ) : (
-              <div className="mt-4">
-                <label className="block font-medium mb-1">
-                  Reason for rejecting (required)
-                </label>
-                <textarea
+              <div className="mt-4 space-y-3">
+                <Textarea
+                  label="Reason for rejecting (required)"
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
-                  className="w-full border rounded p-2 min-h-[80px]"
                   placeholder="e.g. Vehicle breakdown, already on another trip..."
                 />
-                <div className="flex gap-2 mt-2">
-                  <button
+                <div className="flex gap-2">
+                  <Button
+                    variant="primary"
+                    size="md"
+                    className="flex-1"
                     onClick={submitRejection}
-                    className="flex-1 bg-gray-700 text-white py-3 rounded font-bold min-h-[48px]"
                   >
-                    Submit Rejection
-                  </button>
-                  <button
+                    Submit rejection
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    className="flex-1"
                     onClick={() => setShowRejectForm(false)}
-                    className="flex-1 bg-gray-300 py-3 rounded min-h-[48px]"
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
-          </div>
+          </Card>
         )}
 
         {isOnDuty && !rideRequest && (
-          <p className="text-center text-gray-500 mt-6">
-            Waiting for emergency requests...
-          </p>
-        )}
-        {!isOnDuty && (
-          <p className="text-center text-gray-500 mt-6">
-            Go on duty to receive requests.
-          </p>
+          <Card className="text-center">
+            <p className="text-muted">Waiting for emergency requests...</p>
+          </Card>
         )}
 
-        <form onSubmit={submitAbsence} className="mt-8 border-t pt-6">
-          <h3 className="font-bold mb-2">Report Unavailability for Upcoming Shift</h3>
-          <input
-            type="date"
-            value={absenceDate}
-            onChange={(e) => setAbsenceDate(e.target.value)}
-            className="w-full border rounded p-2 mb-2"
-            required
-          />
-          <textarea
-            value={absenceReason}
-            onChange={(e) => setAbsenceReason(e.target.value)}
-            className="w-full border rounded p-2 min-h-[60px] mb-2"
-            placeholder="Reason (required)"
-            required
-          />
-          <button
-            type="submit"
-            className="w-full bg-slate-700 text-white py-2 rounded font-bold"
-          >
-            Submit Absence
-          </button>
-          {absenceMessage && (
-            <p className="text-sm mt-2 text-gray-700">{absenceMessage}</p>
-          )}
-        </form>
+        {!isOnDuty && (
+          <Card className="text-center">
+            <p className="text-muted">Go on duty to receive requests.</p>
+          </Card>
+        )}
+
+        <Card>
+          <CardTitle className="mb-4">
+            Report unavailability for upcoming shift
+          </CardTitle>
+          <form onSubmit={submitAbsence} className="space-y-3">
+            <Input
+              label="Shift date"
+              type="date"
+              required
+              value={absenceDate}
+              onChange={(e) => setAbsenceDate(e.target.value)}
+            />
+            <Textarea
+              label="Reason"
+              required
+              value={absenceReason}
+              onChange={(e) => setAbsenceReason(e.target.value)}
+              placeholder="Reason for absence"
+            />
+            <Button type="submit" variant="primary" size="block">
+              Submit absence
+            </Button>
+            {absenceMessage && (
+              <p
+                className={cn(
+                  "text-sm",
+                  absenceMessage.includes("successfully")
+                    ? "text-success"
+                    : "text-emergency",
+                )}
+                role="status"
+              >
+                {absenceMessage}
+              </p>
+            )}
+          </form>
+        </Card>
       </div>
     </div>
   );

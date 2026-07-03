@@ -8,6 +8,80 @@ import {
   Marker,
   DirectionsRenderer,
 } from "@react-google-maps/api";
+import PageHeader from "../../components/layout/PageHeader";
+import Button from "../../components/ui/Button";
+import Card, { CardTitle } from "../../components/ui/Card";
+import Input from "../../components/ui/Input";
+import StatusPill from "../../components/ui/StatusPill";
+import { SkeletonCard } from "../../components/ui/Skeleton";
+import { useToast } from "../../context/ToastContext";
+import { cn } from "../../lib/cn";
+import { Phone, CheckCircle2 } from "lucide-react";
+
+const RIDE_STEPS = [
+  { key: "accepted", label: "Accepted" },
+  { key: "picked_up", label: "Picked up" },
+  { key: "dropped_off", label: "Dropped off" },
+];
+
+function RideStepper({ status }) {
+  const stepOrder = RIDE_STEPS.map((s) => s.key);
+  const currentIndex = stepOrder.indexOf(status);
+
+  return (
+    <ol className="flex items-center w-full gap-1" aria-label="Ride progress">
+      {RIDE_STEPS.map((step, index) => {
+        const isComplete = currentIndex > index;
+        const isCurrent = currentIndex === index;
+        const isUpcoming = currentIndex < index;
+
+        return (
+          <li key={step.key} className="flex-1 flex flex-col items-center gap-1">
+            <div className="flex items-center w-full">
+              {index > 0 && (
+                <div
+                  className={cn(
+                    "h-0.5 flex-1",
+                    isComplete || isCurrent ? "bg-success" : "bg-border",
+                  )}
+                  aria-hidden
+                />
+              )}
+              <div
+                className={cn(
+                  "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 border-2",
+                  isComplete && "bg-success border-success text-white",
+                  isCurrent && "bg-info border-info text-white",
+                  isUpcoming && "bg-surface-muted border-border text-muted",
+                )}
+                aria-current={isCurrent ? "step" : undefined}
+              >
+                {index + 1}
+              </div>
+              {index < RIDE_STEPS.length - 1 && (
+                <div
+                  className={cn(
+                    "h-0.5 flex-1",
+                    isComplete ? "bg-success" : "bg-border",
+                  )}
+                  aria-hidden
+                />
+              )}
+            </div>
+            <span
+              className={cn(
+                "text-[10px] sm:text-xs font-medium text-center leading-tight",
+                isCurrent ? "text-info" : isComplete ? "text-success" : "text-muted",
+              )}
+            >
+              {step.label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export default function RiderActiveRide() {
   const { rideId } = useParams();
@@ -20,6 +94,7 @@ export default function RiderActiveRide() {
   const [loading, setLoading] = useState(false);
   const [directions, setDirections] = useState(null);
   const [riderId, setRiderId] = useState(null);
+  const { toast } = useToast();
 
   const fetchRide = async () => {
     const { data } = await supabase
@@ -84,7 +159,7 @@ export default function RiderActiveRide() {
             navigate("/rider");
           }
           if (payload.new.status === "cancelled") {
-            alert("Ride was cancelled.");
+            toast("Ride was cancelled.", "warning");
             navigate("/rider");
           }
         },
@@ -114,7 +189,7 @@ export default function RiderActiveRide() {
       supabase.removeChannel(rideChannel);
       supabase.removeChannel(messagesChannel);
     };
-  }, [rideId, navigate]);
+  }, [rideId, navigate, toast]);
 
   useEffect(() => {
     if (!ride || !window.google?.maps) return;
@@ -172,7 +247,7 @@ export default function RiderActiveRide() {
       .eq("id", rideId);
 
     if (error) {
-      alert(error.message);
+      toast(error.message, "error");
       setLoading(false);
       return;
     }
@@ -191,8 +266,9 @@ export default function RiderActiveRide() {
       if (success) {
         setRide((prev) => ({ ...prev, hospital_notified: true }));
       } else {
-        alert(
+        toast(
           "Patient picked up, but hospital could not be notified. MedEvac team will follow up.",
+          "warning",
         );
       }
     }
@@ -219,7 +295,19 @@ export default function RiderActiveRide() {
   };
 
   if (!ride) {
-    return <div className="p-4">Loading active ride...</div>;
+    return (
+      <div className="page-shell">
+        <PageHeader
+          variant="navy"
+          title="Active ride"
+          backTo="/rider"
+          backLabel="Dashboard"
+        />
+        <div className="page-main">
+          <SkeletonCard />
+        </div>
+      </div>
+    );
   }
 
   const mapsKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
@@ -228,109 +316,152 @@ export default function RiderActiveRide() {
     : { lat: 6.5244, lng: 3.3792 };
 
   return (
-    <div className="min-h-screen bg-gray-100 p-4 pb-24">
-      <div className="bg-white rounded-lg p-4 max-w-md mx-auto">
-        <h1 className="text-xl font-bold text-[#1A1A2E]">Active Ride</h1>
-        <p className="mt-2">
-          Status: <span className="font-bold">{ride.status}</span>
-        </p>
+    <div className="page-shell">
+      <PageHeader
+        variant="navy"
+        title="Active ride"
+        backTo="/rider"
+        backLabel="Dashboard"
+      >
+        <div className="mt-3">
+          <StatusPill status={ride.status} />
+        </div>
+      </PageHeader>
+
+      <div className="page-main space-y-4">
+        <Card>
+          <CardTitle className="mb-4">Progress</CardTitle>
+          <RideStepper status={ride.status} />
+        </Card>
 
         {hospital && (
-          <div className="mt-3 p-3 bg-blue-50 rounded border border-blue-100">
-            <p className="font-bold">{hospital.name}</p>
-            <p className="text-sm text-gray-700">{hospital.address}</p>
-          </div>
+          <Card>
+            <CardTitle className="mb-1">Destination hospital</CardTitle>
+            <p className="font-semibold text-navy">{hospital.name}</p>
+            <p className="text-sm text-muted mt-1">{hospital.address}</p>
+          </Card>
         )}
 
         {ride.hospital_notified && (
-          <p className="mt-2 text-[#1E8449] font-semibold">
-            Hospital Notified ✓
-          </p>
+          <div className="flex items-center gap-2 text-success font-semibold text-sm">
+            <CheckCircle2 className="w-5 h-5" aria-hidden />
+            Hospital notified
+          </div>
         )}
 
         {mapsKey && ride.patient_lat && (
-          <LoadScript googleMapsApiKey={mapsKey}>
-            <GoogleMap
-              mapContainerStyle={{ width: "100%", height: "220px", marginTop: 12 }}
-              center={mapCenter}
-              zoom={14}
-            >
-              <Marker
-                position={{ lat: ride.patient_lat, lng: ride.patient_lng }}
-                label="P"
-              />
-              {hospital && (
+          <Card padding={false} className="overflow-hidden">
+            <LoadScript googleMapsApiKey={mapsKey}>
+              <GoogleMap
+                mapContainerStyle={{ width: "100%", height: "220px" }}
+                center={mapCenter}
+                zoom={14}
+              >
                 <Marker
-                  position={{ lat: hospital.lat, lng: hospital.lng }}
-                  label="H"
+                  position={{ lat: ride.patient_lat, lng: ride.patient_lng }}
+                  label="P"
                 />
-              )}
-              {directions && <DirectionsRenderer directions={directions} />}
-            </GoogleMap>
-          </LoadScript>
+                {hospital && (
+                  <Marker
+                    position={{ lat: hospital.lat, lng: hospital.lng }}
+                    label="H"
+                  />
+                )}
+                {directions && <DirectionsRenderer directions={directions} />}
+              </GoogleMap>
+            </LoadScript>
+          </Card>
         )}
 
         {ride.created_by_operator && patient?.phone_number ? (
-          <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded">
-            <p className="font-semibold">Call center ride — call patient:</p>
-            <p className="text-lg font-bold mt-1">{patient.phone_number}</p>
-          </div>
+          <Card className="bg-warning-light/50 border-warning/30">
+            <CardTitle className="mb-2">Call center ride</CardTitle>
+            <p className="text-sm text-muted mb-2">Call patient directly:</p>
+            <a
+              href={`tel:${patient.phone_number}`}
+              className="inline-flex items-center gap-2 text-lg font-bold text-navy hover:text-info"
+            >
+              <Phone className="w-5 h-5" aria-hidden />
+              {patient.phone_number}
+            </a>
+          </Card>
         ) : (
-          <div className="mt-4 border rounded p-3">
-            <h3 className="font-bold mb-2">Chat with patient</h3>
-            <div className="h-32 overflow-y-auto border p-2 mb-2">
+          <Card>
+            <CardTitle className="mb-3">Chat with patient</CardTitle>
+            <div className="h-32 overflow-y-auto border border-border rounded-lg p-2 mb-3 bg-surface">
+              {messages.length === 0 && (
+                <p className="text-sm text-muted text-center py-4">No messages yet</p>
+              )}
               {messages.map((msg) => (
                 <div
                   key={msg.id}
-                  className={`mb-1 ${msg.sender_role === "rider" ? "text-right" : "text-left"}`}
+                  className={cn(
+                    "mb-2",
+                    msg.sender_role === "rider" ? "text-right" : "text-left",
+                  )}
                 >
-                  <span className="inline-block p-1 rounded bg-gray-200">
+                  <span
+                    className={cn(
+                      "inline-block px-3 py-1.5 rounded-lg text-sm max-w-[85%]",
+                      msg.sender_role === "rider"
+                        ? "bg-info text-white"
+                        : "bg-surface-muted text-navy",
+                    )}
+                  >
                     {msg.content}
                   </span>
                 </div>
               ))}
             </div>
             <div className="flex gap-2">
-              <input
+              <Input
                 type="text"
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") sendMessage();
                 }}
-                className="flex-1 border p-2 rounded"
                 placeholder="Type a message..."
                 disabled={ride.status === "cancelled"}
+                className="flex-1"
+                inputClassName="min-h-touch"
               />
-              <button
+              <Button
+                variant="primary"
+                size="md"
                 onClick={sendMessage}
                 disabled={ride.status === "cancelled"}
-                className="bg-blue-600 text-white px-4 rounded disabled:opacity-50"
               >
                 Send
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
         )}
 
-        <div className="mt-6 space-y-3">
+        <div className="space-y-3">
           {ride.status === "accepted" && (
-            <button
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full min-h-emergency"
               onClick={() => updateStatus("picked_up")}
+              loading={loading}
               disabled={loading}
-              className="w-full bg-blue-600 text-white py-4 rounded font-bold min-h-[64px] text-lg"
             >
-              {loading ? "Updating..." : "PATIENT PICKED UP"}
-            </button>
+              Patient picked up
+            </Button>
           )}
           {ride.status === "picked_up" && (
-            <button
+            <Button
+              variant="success"
+              size="lg"
+              className="w-full min-h-emergency"
               onClick={() => updateStatus("dropped_off")}
+              loading={loading}
               disabled={loading}
-              className="w-full bg-[#1E8449] text-white py-4 rounded font-bold min-h-[64px] text-lg"
             >
-              {loading ? "Updating..." : "PATIENT DROPPED OFF"}
-            </button>
+              Patient dropped off
+            </Button>
           )}
         </div>
       </div>

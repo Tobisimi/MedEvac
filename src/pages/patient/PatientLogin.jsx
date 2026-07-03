@@ -1,22 +1,30 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
-import { useNavigate } from "react-router-dom";
+import { useToast } from "../../context/ToastContext";
+import AuthShell from "../../components/layout/AuthShell";
+import Input from "../../components/ui/Input";
+import Button from "../../components/ui/Button";
 
 export default function PatientLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setError("");
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
+    const { error: authError } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
-    if (error) {
-      alert(error.message);
+    if (authError) {
+      setError(authError.message);
+      toast(authError.message, "error");
     } else {
       navigate("/patient");
     }
@@ -24,42 +32,42 @@ export default function PatientLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md">
-        <h1 className="text-2xl font-bold text-red-600 text-center">MedEvac</h1>
-        <h2 className="text-xl text-center mb-4">Login</h2>
-        <form onSubmit={handleLogin} className="space-y-3">
-          <input
-            type="email"
-            placeholder="Email"
-            required
-            className="w-full p-2 border rounded"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            required
-            className="w-full p-2 border rounded"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-red-600 text-white py-2 rounded font-bold"
-          >
-            {loading ? "Logging in..." : "Login"}
-          </button>
-        </form>
-        <p className="text-center mt-4">
+    <AuthShell
+      title="Login"
+      subtitle="Sign in to request emergency help"
+      footer={
+        <>
           No account?{" "}
-          <a href="/patient/register" className="text-red-600">
+          <Link to="/patient/register" className="text-emergency font-medium">
             Register
-          </a>
-        </p>
-      </div>
-    </div>
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleLogin} className="space-y-4">
+        <Input
+          label="Email"
+          type="email"
+          name="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Input
+          label="Password"
+          type="password"
+          name="password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={error || undefined}
+        />
+        <Button type="submit" variant="emergency" size="block" loading={loading}>
+          Login
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

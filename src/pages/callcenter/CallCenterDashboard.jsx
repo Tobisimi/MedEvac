@@ -2,18 +2,25 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../../lib/supabase";
 import { dispatchRiderPush } from "../../lib/pushNotifications";
 import { createRide } from "../../lib/createRide";
+import PageHeader from "../../components/layout/PageHeader";
+import Button from "../../components/ui/Button";
+import Card, { CardTitle } from "../../components/ui/Card";
+import Input from "../../components/ui/Input";
+import StatusPill from "../../components/ui/StatusPill";
+import { useToast } from "../../context/ToastContext";
+import { ExternalLink, Phone } from "lucide-react";
 
 export default function CallCenterDashboard() {
   const [zones, setZones] = useState([]);
   const [riders, setRiders] = useState([]);
   const [activeRides, setActiveRides] = useState([]);
   const [dispatching, setDispatching] = useState(false);
-  const [dispatchAlert, setDispatchAlert] = useState("");
 
   const [patientName, setPatientName] = useState("");
   const [landmark, setLandmark] = useState("");
   const [callerPhone, setCallerPhone] = useState("");
   const [selectedZoneId, setSelectedZoneId] = useState("");
+  const { toast } = useToast();
 
   const fetchZonesAndRiders = useCallback(async () => {
     const [{ data: zoneData }, { data: riderData }] = await Promise.all([
@@ -76,7 +83,6 @@ export default function CallCenterDashboard() {
     riders.filter((rider) => rider.zone_id === zoneId);
 
   const isZoneUncovered = (zoneId) => {
-    const zoneRiders = getZoneRiders(zoneId);
     const zone = zones.find((z) => z.id === zoneId);
     if (!zone) return true;
 
@@ -90,10 +96,9 @@ export default function CallCenterDashboard() {
 
   const handleDispatch = async (e) => {
     e.preventDefault();
-    setDispatchAlert("");
 
     if (!callerPhone.trim() || !selectedZoneId || !landmark.trim()) {
-      setDispatchAlert("Phone number, landmark, and zone are required.");
+      toast("Phone number, landmark, and zone are required.", "warning");
       return;
     }
 
@@ -107,7 +112,7 @@ export default function CallCenterDashboard() {
     });
 
     if (patientError) {
-      setDispatchAlert("Could not save caller details. Please try again.");
+      toast("Could not save caller details. Please try again.", "error");
       setDispatching(false);
       return;
     }
@@ -122,8 +127,9 @@ export default function CallCenterDashboard() {
     });
 
     if (rideError || !ride) {
-      setDispatchAlert(
+      toast(
         `Could not create emergency ride: ${rideError?.message || "Please try again."}`,
+        "error",
       );
       setDispatching(false);
       return;
@@ -132,11 +138,13 @@ export default function CallCenterDashboard() {
     await dispatchRiderPush(ride.id, selectedZoneId);
 
     if (isZoneUncovered(selectedZoneId)) {
-      setDispatchAlert(
+      toast(
         "Ride created, but no riders are available in this zone. Call riders below immediately.",
+        "warning",
+        8000,
       );
     } else {
-      setDispatchAlert("Emergency dispatched to primary rider in zone.");
+      toast("Emergency dispatched to primary rider in zone.", "success");
     }
 
     setPatientName("");
@@ -152,62 +160,52 @@ export default function CallCenterDashboard() {
     : [];
 
   return (
-    <div className="min-h-screen bg-gray-100">
-      <header className="bg-[#1A1A2E] text-white px-6 py-4">
-        <h1 className="text-2xl font-bold">MedEvac Call Center</h1>
-        <p className="text-sm opacity-80">Manual emergency dispatch</p>
-      </header>
+    <div className="min-h-screen bg-surface">
+      <PageHeader
+        variant="navy"
+        title="MedEvac Call Center"
+        subtitle="Manual emergency dispatch"
+      />
 
-      <div className="p-6 max-w-6xl mx-auto grid lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-bold text-[#C0392B] mb-4">
-            New Emergency
-          </h2>
+      <div className="p-4 sm:p-6 max-w-6xl mx-auto grid lg:grid-cols-2 gap-6">
+        <Card>
+          <CardTitle className="text-emergency-dark mb-4">New emergency</CardTitle>
           <form onSubmit={handleDispatch} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Patient name (optional)
+            <Input
+              label="Patient name (optional)"
+              type="text"
+              value={patientName}
+              onChange={(e) => setPatientName(e.target.value)}
+              placeholder="e.g. Chioma Eze"
+            />
+            <Input
+              label="Location / landmark"
+              type="text"
+              value={landmark}
+              onChange={(e) => setLandmark(e.target.value)}
+              placeholder="e.g. Near yellow church, behind Mama Caro shop"
+              required
+            />
+            <Input
+              label="Caller phone number"
+              type="tel"
+              value={callerPhone}
+              onChange={(e) => setCallerPhone(e.target.value)}
+              placeholder="e.g. 08012345678"
+              required
+            />
+            <div className="space-y-1">
+              <label
+                htmlFor="zone-select"
+                className="block text-sm font-medium text-navy"
+              >
+                Zone<span className="text-emergency ml-0.5">*</span>
               </label>
-              <input
-                type="text"
-                value={patientName}
-                onChange={(e) => setPatientName(e.target.value)}
-                className="w-full border rounded p-2"
-                placeholder="e.g. Chioma Eze"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Location / landmark
-              </label>
-              <input
-                type="text"
-                value={landmark}
-                onChange={(e) => setLandmark(e.target.value)}
-                className="w-full border rounded p-2"
-                placeholder="e.g. Near yellow church, behind Mama Caro shop"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Caller phone number
-              </label>
-              <input
-                type="tel"
-                value={callerPhone}
-                onChange={(e) => setCallerPhone(e.target.value)}
-                className="w-full border rounded p-2"
-                placeholder="e.g. 08012345678"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Zone</label>
               <select
+                id="zone-select"
                 value={selectedZoneId}
                 onChange={(e) => setSelectedZoneId(e.target.value)}
-                className="w-full border rounded p-2"
+                className="w-full min-h-touch px-3 py-2 rounded-lg border border-border bg-surface-card text-navy focus:border-info focus:ring-1 focus:ring-info"
                 required
               >
                 <option value="">Select zone</option>
@@ -220,53 +218,48 @@ export default function CallCenterDashboard() {
             </div>
 
             {selectedZoneId && isZoneUncovered(selectedZoneId) && (
-              <div className="bg-red-50 border border-red-300 text-red-800 p-3 rounded text-sm">
+              <div className="bg-emergency-light border border-emergency/30 text-emergency-dark p-3 rounded-lg text-sm">
                 No riders available in this zone. You will need to call riders
                 manually after dispatch.
               </div>
             )}
 
-            {dispatchAlert && (
-              <div
-                className={`p-3 rounded text-sm ${
-                  dispatchAlert.includes("no riders")
-                    ? "bg-amber-50 border border-amber-300 text-amber-900"
-                    : "bg-green-50 border border-green-300 text-green-900"
-                }`}
-              >
-                {dispatchAlert}
-              </div>
-            )}
-
-            <button
+            <Button
               type="submit"
+              variant="emergency"
+              size="block"
+              loading={dispatching}
               disabled={dispatching}
-              className="w-full bg-[#C0392B] hover:bg-red-700 text-white py-3 rounded font-bold text-lg disabled:opacity-50"
             >
-              {dispatching ? "Dispatching..." : "DISPATCH"}
-            </button>
+              Dispatch
+            </Button>
           </form>
 
           {selectedZoneId && selectedZoneRiders.length > 0 && (
-            <div className="mt-6 border-t pt-4">
-              <h3 className="font-bold mb-2">Riders in selected zone</h3>
-              <p className="text-xs text-gray-500 mb-2">
+            <div className="mt-6 border-t border-border pt-4">
+              <h3 className="font-semibold text-navy mb-1">
+                Riders in selected zone
+              </h3>
+              <p className="text-xs text-muted mb-3">
                 Call these numbers if dispatch fails or times out.
               </p>
               <ul className="space-y-2">
                 {selectedZoneRiders.map((rider) => (
                   <li
                     key={rider.id}
-                    className="flex justify-between items-center text-sm border rounded p-2"
+                    className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 text-sm border border-border rounded-lg p-3"
                   >
-                    <span>
-                      {rider.full_name} —{" "}
-                      <span className="capitalize">{rider.status}</span>
-                    </span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-medium text-navy">
+                        {rider.full_name}
+                      </span>
+                      <StatusPill status={rider.status} />
+                    </div>
                     <a
                       href={`tel:${rider.phone_number}`}
-                      className="text-blue-600 font-medium"
+                      className="inline-flex items-center gap-1 text-info font-medium hover:underline"
                     >
+                      <Phone className="w-4 h-4" aria-hidden />
                       {rider.phone_number}
                     </a>
                   </li>
@@ -274,13 +267,13 @@ export default function CallCenterDashboard() {
               </ul>
             </div>
           )}
-        </div>
+        </Card>
 
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-xl font-bold mb-4">Active Call-Center Rides</h2>
+        <Card>
+          <CardTitle className="mb-4">Active call-center rides</CardTitle>
           <div className="space-y-3 max-h-[600px] overflow-y-auto">
             {activeRides.length === 0 && (
-              <p className="text-gray-500 text-sm">No active dispatches.</p>
+              <p className="text-muted text-sm">No active dispatches.</p>
             )}
             {activeRides.map((ride) => {
               const elapsedMin = ride.requested_at
@@ -290,37 +283,46 @@ export default function CallCenterDashboard() {
                   )
                 : null;
               return (
-              <div
-                key={ride.id}
-                className="border rounded p-3 text-sm space-y-1"
-              >
-                <p className="font-semibold capitalize">
-                  Status: {ride.status}
-                </p>
-                <p>Zone: {getZoneName(ride.zone_id)}</p>
-                <p>Landmark: {ride.landmark_note || "—"}</p>
-                {elapsedMin != null && (
-                  <p>Time elapsed: {elapsedMin} min</p>
-                )}
-                <p className="text-xs text-gray-500">
-                  Dispatched:{" "}
-                  {ride.requested_at
-                    ? new Date(ride.requested_at).toLocaleString()
-                    : "—"}
-                </p>
-                <a
-                  href="/admin"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-block text-[#C0392B] font-medium text-xs mt-1"
+                <div
+                  key={ride.id}
+                  className="border border-border rounded-lg p-3 text-sm space-y-2"
                 >
-                  Escalate to Admin →
-                </a>
-              </div>
-            );
+                  <div className="flex items-center justify-between gap-2">
+                    <StatusPill status={ride.status} />
+                    {elapsedMin != null && (
+                      <span className="text-xs text-muted">
+                        {elapsedMin} min elapsed
+                      </span>
+                    )}
+                  </div>
+                  <p>
+                    <span className="text-muted">Zone:</span>{" "}
+                    {getZoneName(ride.zone_id)}
+                  </p>
+                  <p>
+                    <span className="text-muted">Landmark:</span>{" "}
+                    {ride.landmark_note || "—"}
+                  </p>
+                  <p className="text-xs text-muted">
+                    Dispatched:{" "}
+                    {ride.requested_at
+                      ? new Date(ride.requested_at).toLocaleString()
+                      : "—"}
+                  </p>
+                  <a
+                    href="/admin"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-emergency font-medium text-xs hover:underline"
+                  >
+                    Escalate to admin
+                    <ExternalLink className="w-3 h-3" aria-hidden />
+                  </a>
+                </div>
+              );
             })}
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );

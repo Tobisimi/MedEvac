@@ -1,9 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { Loader2, MapPin } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { dispatchRiderPush } from "../lib/pushNotifications";
 import { createRide } from "../lib/createRide";
 import { resolveZoneAndHospital } from "../lib/geo";
+import { useToast } from "../context/ToastContext";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import Input from "./ui/Input";
 
 export default function EmergencyButton() {
   const [phase, setPhase] = useState("idle");
@@ -13,6 +18,7 @@ export default function EmergencyButton() {
   const [secondsLeft, setSecondsLeft] = useState(30);
   const submittingRef = useRef(false);
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   const getLocation = () =>
     new Promise((resolve, reject) => {
@@ -39,8 +45,9 @@ export default function EmergencyButton() {
     });
 
     if (error) {
-      alert(
-        `Your patient profile could not be saved: ${error.message}. Run supabase_schema.sql in Supabase SQL Editor.`,
+      toast(
+        `Your patient profile could not be saved: ${error.message}. Please try again or contact support.`,
+        "error",
       );
       return false;
     }
@@ -52,7 +59,7 @@ export default function EmergencyButton() {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
-      alert("Please log in first so we know who needs help.");
+      toast("Please log in first so we know who needs help.", "warning");
       navigate("/patient/login");
       return;
     }
@@ -90,8 +97,9 @@ export default function EmergencyButton() {
 
       const { data: ride, error } = await createRide(supabase, ridePayload);
       if (error || !ride?.id) {
-        alert(
-          `Could not create emergency ride: ${error?.message || "Unknown error"}. Run supabase_schema.sql in Supabase if tables are missing.`,
+        toast(
+          `Could not create emergency ride: ${error?.message || "Unknown error"}. Please try again.`,
+          "error",
         );
         setPhase("idle");
         setLoading(false);
@@ -107,7 +115,7 @@ export default function EmergencyButton() {
       setSecondsLeft(30);
       submittingRef.current = false;
     } catch (err) {
-      alert("Could not get location: " + (err.message || err));
+      toast("Could not get location: " + (err.message || err), "error");
       setPhase("idle");
     }
     setLoading(false);
@@ -146,50 +154,56 @@ export default function EmergencyButton() {
 
   if (phase === "finding") {
     return (
-      <div className="w-full bg-red-600 text-white text-xl font-bold py-8 rounded-2xl text-center">
-        Finding your rider...
-      </div>
+      <Card
+        className="bg-emergency text-white text-center py-8"
+        aria-live="polite"
+      >
+        <Loader2 className="w-8 h-8 animate-spin mx-auto mb-3" aria-hidden />
+        <p className="text-xl font-bold">Finding your rider...</p>
+      </Card>
     );
   }
 
   return (
     <div className="space-y-4">
       {phase === "idle" && (
-        <button
+        <Button
           onClick={handleEmergencyPress}
           disabled={loading}
-          className="w-full bg-[#C0392B] hover:bg-red-700 text-white text-3xl font-bold py-8 rounded-2xl min-h-[64px]"
+          variant="emergency"
+          size="lg"
+          loading={loading}
+          className="w-full text-2xl"
         >
           GET HELP NOW
-        </button>
+        </Button>
       )}
 
       {phase === "landmark" && (
-        <div className="border p-4 rounded-lg bg-white">
-          <p className="text-green-700 font-semibold mb-2">
+        <Card>
+          <p className="text-success font-semibold mb-3">
             Help is on the way. Add a landmark so your rider can find you.
           </p>
-          <label className="block font-medium">
-            Add a landmark to help your rider find you (optional)
-          </label>
-          <input
+          <Input
+            label="Landmark (optional)"
             type="text"
             placeholder="e.g. Blue gate near the filling station"
             value={landmark}
             onChange={(e) => setLandmark(e.target.value)}
-            className="w-full p-2 border rounded mt-1"
+            hint={`Auto-submitting in ${secondsLeft}s`}
           />
-          <p className="text-sm text-gray-600 mt-2">
-            Auto-submitting in {secondsLeft}s
-          </p>
-          <button
+          <Button
             onClick={finishLandmarkStep}
             disabled={loading}
-            className="mt-3 w-full bg-[#1E8449] text-white py-3 rounded font-bold min-h-[48px]"
+            variant="success"
+            size="block"
+            loading={loading}
+            className="mt-4"
           >
-            {loading ? "Submitting..." : "Submit Emergency"}
-          </button>
-        </div>
+            <MapPin className="w-4 h-4" aria-hidden />
+            Submit Emergency
+          </Button>
+        </Card>
       )}
     </div>
   );

@@ -1,6 +1,15 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { LogOut } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { useToast } from "../../context/ToastContext";
+import PageHeader from "../../components/layout/PageHeader";
+import PatientBottomNav from "../../components/layout/PatientBottomNav";
+import Input from "../../components/ui/Input";
+import Button from "../../components/ui/Button";
+import Badge from "../../components/ui/Badge";
+import Skeleton from "../../components/ui/Skeleton";
+import { cn } from "../../lib/cn";
 
 const MEDICAL_CONDITION_OPTIONS = [
   "Asthma",
@@ -10,6 +19,9 @@ const MEDICAL_CONDITION_OPTIONS = [
   "Epilepsy",
   "Allergies",
 ];
+
+const selectClassName =
+  "w-full min-h-touch px-3 py-2 rounded-lg border border-border bg-surface-card text-navy focus:border-info focus:ring-1 focus:ring-info";
 
 export default function PatientProfile() {
   const [loading, setLoading] = useState(true);
@@ -22,8 +34,8 @@ export default function PatientProfile() {
   const [otherCondition, setOtherCondition] = useState("");
   const [emergencyContactName, setEmergencyContactName] = useState("");
   const [emergencyContactPhone, setEmergencyContactPhone] = useState("");
-  const [message, setMessage] = useState("");
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -73,7 +85,6 @@ export default function PatientProfile() {
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
-    setMessage("");
 
     const {
       data: { user },
@@ -101,7 +112,11 @@ export default function PatientProfile() {
       })
       .eq("id", user.id);
 
-    setMessage(error ? "Could not save profile." : "Profile saved.");
+    if (error) {
+      toast("Could not save profile.", "error");
+    } else {
+      toast("Profile saved.", "success");
+    }
     setSaving(false);
   };
 
@@ -111,129 +126,143 @@ export default function PatientProfile() {
   };
 
   if (loading) {
-    return <div className="p-4">Loading profile...</div>;
+    return (
+      <div className="min-h-screen bg-surface pb-24">
+        <PageHeader title="Profile" />
+        <div className="p-4 space-y-3 max-w-md mx-auto">
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-full" />
+        </div>
+        <PatientBottomNav />
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      <div className="bg-[#C0392B] text-white p-4">
-        <h1 className="text-xl font-bold">Profile</h1>
-      </div>
-      <form onSubmit={handleSave} className="p-4 space-y-3 max-w-md mx-auto">
-        <input
+    <div className="min-h-screen bg-surface pb-24">
+      <PageHeader title="Profile" subtitle="Keep your details up to date" />
+
+      <form onSubmit={handleSave} className="p-4 space-y-4 max-w-md mx-auto">
+        <Input
+          label="Full Name"
           type="text"
-          placeholder="Full Name"
+          name="fullName"
           required
-          className="w-full p-2 border rounded bg-white"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
         />
-        <div className="grid grid-cols-2 gap-2">
-          <input
+
+        <div className="grid grid-cols-2 gap-3">
+          <Input
+            label="Age"
             type="number"
-            placeholder="Age"
-            className="w-full p-2 border rounded bg-white"
+            name="age"
             value={age}
             onChange={(e) => setAge(e.target.value)}
           />
+          <div className="space-y-1">
+            <label htmlFor="gender" className="block text-sm font-medium text-navy">
+              Gender
+            </label>
+            <select
+              id="gender"
+              className={selectClassName}
+              value={gender}
+              onChange={(e) => setGender(e.target.value)}
+            >
+              <option value="">Select</option>
+              <option value="Female">Female</option>
+              <option value="Male">Male</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="bloodGroup" className="block text-sm font-medium text-navy">
+            Blood Group
+          </label>
           <select
-            className="w-full p-2 border rounded bg-white"
-            value={gender}
-            onChange={(e) => setGender(e.target.value)}
+            id="bloodGroup"
+            className={selectClassName}
+            value={bloodGroup}
+            onChange={(e) => setBloodGroup(e.target.value)}
           >
-            <option value="">Gender</option>
-            <option value="Female">Female</option>
-            <option value="Male">Male</option>
-            <option value="Other">Other</option>
+            <option value="">Select</option>
+            {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((bg) => (
+              <option key={bg} value={bg}>
+                {bg}
+              </option>
+            ))}
           </select>
         </div>
-        <select
-          className="w-full p-2 border rounded bg-white"
-          value={bloodGroup}
-          onChange={(e) => setBloodGroup(e.target.value)}
-        >
-          <option value="">Blood Group</option>
-          {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((bg) => (
-            <option key={bg} value={bg}>
-              {bg}
-            </option>
-          ))}
-        </select>
+
         <div>
-          <p className="text-sm font-medium mb-1">Medical conditions</p>
+          <p className="text-sm font-medium text-navy mb-2">Medical conditions</p>
           <div className="flex flex-wrap gap-2">
             {MEDICAL_CONDITION_OPTIONS.map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => toggleCondition(c)}
-                className={`px-2 py-1 rounded text-sm border ${
-                  conditions.includes(c)
-                    ? "bg-red-100 border-red-400"
-                    : "bg-white"
-                }`}
+                className="min-h-touch"
+                aria-pressed={conditions.includes(c)}
               >
-                {c}
+                <Badge
+                  variant={conditions.includes(c) ? "danger" : "default"}
+                  className={cn(
+                    "cursor-pointer min-h-touch px-3 py-2 normal-case tracking-normal",
+                    !conditions.includes(c) && "border border-border",
+                  )}
+                >
+                  {c}
+                </Badge>
               </button>
             ))}
           </div>
-          <input
+          <Input
+            label="Other conditions"
             type="text"
-            placeholder="Other conditions"
-            className="w-full p-2 border rounded mt-2 bg-white"
+            name="otherCondition"
+            className="mt-2"
             value={otherCondition}
             onChange={(e) => setOtherCondition(e.target.value)}
           />
         </div>
-        <input
+
+        <Input
+          label="Emergency contact name"
           type="text"
-          placeholder="Emergency contact name"
-          className="w-full p-2 border rounded bg-white"
+          name="emergencyContactName"
           value={emergencyContactName}
           onChange={(e) => setEmergencyContactName(e.target.value)}
         />
-        <input
+        <Input
+          label="Emergency contact phone"
           type="tel"
-          placeholder="Emergency contact phone"
-          className="w-full p-2 border rounded bg-white"
+          name="emergencyContactPhone"
           value={emergencyContactPhone}
           onChange={(e) => setEmergencyContactPhone(e.target.value)}
         />
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full bg-[#C0392B] text-white py-3 rounded font-bold"
-        >
-          {saving ? "Saving..." : "Save Profile"}
-        </button>
-        {message && <p className="text-sm text-center">{message}</p>}
-        <button
+
+        <Button type="submit" variant="emergency" size="block" loading={saving}>
+          Save Profile
+        </Button>
+
+        <Button
           type="button"
           onClick={handleLogout}
-          className="w-full bg-gray-600 text-white py-2 rounded"
+          variant="secondary"
+          size="block"
         >
+          <LogOut className="w-4 h-4" aria-hidden />
           Log Out
-        </button>
+        </Button>
       </form>
 
-      <div className="fixed bottom-0 w-full bg-white border-t flex justify-around p-3">
-        <NavItem icon="🏠" label="Home" to="/patient" />
-        <NavItem icon="🤖" label="AI Assistant" to="/patient/ai-assistant" />
-        <NavItem icon="📋" label="Ride History" to="/patient/history" />
-        <NavItem icon="👤" label="Profile" to="/patient/profile" active />
-      </div>
+      <PatientBottomNav />
     </div>
-  );
-}
-
-function NavItem({ icon, label, to, active }) {
-  return (
-    <Link
-      to={to}
-      className={`flex flex-col items-center ${active ? "text-red-600" : "text-gray-500"}`}
-    >
-      <span className="text-xl">{icon}</span>
-      <span className="text-xs mt-1">{label}</span>
-    </Link>
   );
 }

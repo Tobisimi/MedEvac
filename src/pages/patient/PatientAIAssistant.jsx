@@ -1,9 +1,15 @@
 import { useState, useRef } from "react";
 import { Link } from "react-router-dom";
+import { Mic, Square, RefreshCw, Send } from "lucide-react";
 import {
   getFirstAidGuidance,
   transcribeAudio,
 } from "../../lib/aiAssistant";
+import { useToast } from "../../context/ToastContext";
+import PageHeader from "../../components/layout/PageHeader";
+import Card, { CardTitle } from "../../components/ui/Card";
+import Textarea from "../../components/ui/Textarea";
+import Button from "../../components/ui/Button";
 
 const DISCLAIMER =
   "MedEvac AI provides first-aid guidance only and does not replace professional medical care.";
@@ -17,6 +23,7 @@ export default function PatientAIAssistant() {
   const [awaitingVoiceConfirm, setAwaitingVoiceConfirm] = useState(false);
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
+  const { toast } = useToast();
 
   const sendToAssistant = async (message) => {
     if (!message.trim()) return;
@@ -29,7 +36,7 @@ export default function PatientAIAssistant() {
       setTranscript("");
       setAwaitingVoiceConfirm(false);
     } catch (err) {
-      alert(err.message);
+      toast(err.message, "error");
     }
     setLoading(false);
   };
@@ -46,19 +53,22 @@ export default function PatientAIAssistant() {
 
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
-        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        const audioBlob = new Blob(audioChunksRef.current, {
+          type: "audio/webm",
+        });
         setLoading(true);
         try {
           const text = await transcribeAudio(audioBlob);
           setTranscript(text);
           setAwaitingVoiceConfirm(true);
           if (!text) {
-            alert(
+            toast(
               "We couldn't pick up clear words. Edit the text below or tap Re-record.",
+              "warning",
             );
           }
         } catch (err) {
-          alert(err.message);
+          toast(err.message, "error");
         }
         setLoading(false);
       };
@@ -67,7 +77,7 @@ export default function PatientAIAssistant() {
       mediaRecorder.start();
       setRecording(true);
     } catch {
-      alert("Microphone access is required for voice input.");
+      toast("Microphone access is required for voice input.", "error");
     }
   };
 
@@ -79,90 +89,113 @@ export default function PatientAIAssistant() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      <div className="bg-[#C0392B] text-white p-4">
-        <Link to="/patient" className="text-sm opacity-90">
-          ← Back
-        </Link>
-        <h1 className="text-xl font-bold mt-2">AI First-Aid Assistant</h1>
-      </div>
+    <div className="min-h-screen bg-surface pb-8">
+      <PageHeader
+        title="AI First-Aid Assistant"
+        backTo="/patient"
+      />
 
-      <div className="p-4 space-y-4">
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-900">
+      <div className="p-4 space-y-4 max-w-lg mx-auto">
+        <div className="bg-warning-light border border-warning/30 rounded-card p-3 text-sm text-warning">
           {DISCLAIMER}
         </div>
 
-        <div className="bg-white rounded-lg shadow p-4">
-          <label className="block font-medium mb-2">
-            Describe what is happening (text)
-          </label>
-          <textarea
+        <Card>
+          <CardTitle className="mb-3">Describe what is happening</CardTitle>
+          <Textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            className="w-full border rounded p-3 min-h-[100px]"
             placeholder="e.g. My child is breathing fast and feels very hot..."
           />
-          <button
+          <Button
             onClick={() => sendToAssistant(input)}
             disabled={loading || !input.trim()}
-            className="mt-3 w-full bg-[#C0392B] text-white py-3 rounded font-bold disabled:opacity-50 min-h-[48px]"
+            variant="emergency"
+            size="block"
+            loading={loading && !recording}
+            className="mt-3"
           >
-            {loading && !recording ? "Getting guidance..." : "Get First-Aid Help"}
-          </button>
-        </div>
+            <Send className="w-4 h-4" aria-hidden />
+            Get First-Aid Help
+          </Button>
+        </Card>
 
-        <div className="bg-white rounded-lg shadow p-4">
-          <p className="font-medium mb-2">
+        <Card>
+          <CardTitle className="mb-1">Voice input</CardTitle>
+          <p className="text-sm text-muted mb-3">
             Speak clearly. MedEvac understands Nigerian English.
           </p>
-          <button
+          <Button
             onClick={recording ? stopRecording : startRecording}
             disabled={loading && !recording}
-            className={`w-full py-4 rounded font-bold text-white min-h-[48px] ${
-              recording ? "bg-gray-700" : "bg-[#1A1A2E]"
-            }`}
+            variant={recording ? "secondary" : "primary"}
+            size="block"
           >
-            {recording ? "Stop Recording" : "Hold to Record (Voice)"}
-          </button>
+            {recording ? (
+              <>
+                <Square className="w-4 h-4" aria-hidden />
+                Stop Recording
+              </>
+            ) : (
+              <>
+                <Mic className="w-4 h-4" aria-hidden />
+                Record Voice Message
+              </>
+            )}
+          </Button>
 
           {awaitingVoiceConfirm && (
-            <div className="mt-4 border rounded p-3 bg-gray-50">
-              <p className="text-sm font-medium mb-1">
+            <div className="mt-4 pt-4 border-t border-border space-y-3">
+              <p className="text-sm font-medium text-navy">
                 We heard (edit if this isn&apos;t right):
               </p>
-              <textarea
+              <Textarea
                 value={transcript}
                 onChange={(e) => setTranscript(e.target.value)}
-                className="w-full border rounded p-2 min-h-[80px] mb-3 bg-white"
                 placeholder="Type or correct what you said..."
+                className="min-h-[80px]"
               />
               <div className="flex gap-2">
-                <button
+                <Button
                   onClick={() => sendToAssistant(transcript)}
                   disabled={loading || !transcript.trim()}
-                  className="flex-1 bg-[#1E8449] text-white py-2 rounded font-bold disabled:opacity-50"
+                  variant="success"
+                  size="block"
+                  className="flex-1"
+                  loading={loading}
                 >
                   Confirm & Send
-                </button>
-                <button
+                </Button>
+                <Button
                   onClick={() => {
                     setTranscript("");
                     setAwaitingVoiceConfirm(false);
                   }}
-                  className="flex-1 bg-gray-400 text-white py-2 rounded"
+                  variant="secondary"
+                  size="block"
+                  className="flex-1"
                 >
+                  <RefreshCw className="w-4 h-4" aria-hidden />
                   Re-record
-                </button>
+                </Button>
               </div>
             </div>
           )}
-        </div>
+        </Card>
 
         {response && (
-          <div className="bg-white rounded-lg shadow p-4">
-            <h2 className="font-bold text-lg mb-2">First-aid guidance</h2>
-            <div className="whitespace-pre-wrap text-gray-800">{response}</div>
-          </div>
+          <Card>
+            <CardTitle className="mb-3">First-aid guidance</CardTitle>
+            <div className="whitespace-pre-wrap text-navy leading-relaxed">
+              {response}
+            </div>
+            <Link
+              to="/patient"
+              className="inline-block mt-4 text-sm text-info font-medium"
+            >
+              Back to home
+            </Link>
+          </Card>
         )}
       </div>
     </div>

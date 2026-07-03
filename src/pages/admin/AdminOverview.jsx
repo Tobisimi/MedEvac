@@ -1,6 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { AlertTriangle } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { GoogleMap, LoadScript, Marker } from "@react-google-maps/api";
+import Card, { CardTitle } from "../../components/ui/Card";
+import AdminStatCard from "../../components/ui/AdminStatCard";
+import StatusPill from "../../components/ui/StatusPill";
+import Button from "../../components/ui/Button";
+import { cn } from "../../lib/cn";
 
 const mapContainerStyle = { width: "100%", height: "420px" };
 const defaultCenter = { lat: 6.5244, lng: 3.3792 };
@@ -37,10 +43,12 @@ function getZoneColor(zone, ridersById) {
   return "RED";
 }
 
-const zoneColorClasses = {
-  GREEN: "bg-green-100 border-green-600 text-green-800",
-  YELLOW: "bg-amber-100 border-amber-600 text-amber-800",
-  RED: "bg-red-100 border-red-600 text-red-800",
+const zoneStatusKey = { GREEN: "green", YELLOW: "yellow", RED: "red" };
+
+const alertStyles = {
+  wrong_rider: "bg-emergency-light border-emergency text-emergency-dark",
+  uncovered_zone: "bg-warning-light border-warning text-warning",
+  pending_request: "bg-surface-muted border-border text-muted-foreground",
 };
 
 export default function AdminOverview() {
@@ -67,7 +75,7 @@ export default function AdminOverview() {
           id: `wrong-${report.id}`,
           priority: 1,
           type: "wrong_rider",
-          message: "WRONG RIDER REPORT — immediate action required",
+          message: "Wrong rider report — immediate action required",
           timestamp: report.timestamp || report.created_at,
         });
       });
@@ -79,7 +87,7 @@ export default function AdminOverview() {
             id: `zone-${zone.id}`,
             priority: 2,
             type: "uncovered_zone",
-            message: `Zone ${zone.name} is UNCOVERED`,
+            message: `Zone ${zone.name} is uncovered`,
             timestamp: zone.updated_at,
           });
         }
@@ -92,7 +100,7 @@ export default function AdminOverview() {
             id: `pending-${ride.id}`,
             priority: 3,
             type: "pending_request",
-            message: "Unanswered emergency request waiting for rider",
+            message: "Emergency request waiting for rider response",
             timestamp: ride.requested_at,
           });
         });
@@ -185,7 +193,7 @@ export default function AdminOverview() {
             seenWrongRiderIds.current.add(report.id);
             playWrongRiderAlert();
             setPriorityAlert({
-              message: "WRONG RIDER REPORT — immediate action required",
+              message: "Wrong rider report — immediate action required",
               rideId: report.ride_id,
             });
           }
@@ -202,31 +210,46 @@ export default function AdminOverview() {
   return (
     <div className="space-y-6">
       {priorityAlert && (
-        <div className="bg-red-600 text-white p-4 rounded-lg animate-pulse flex justify-between items-center">
-          <div>
-            <p className="font-bold text-lg">🚨 PRIORITY ALERT</p>
-            <p>{priorityAlert.message}</p>
-            <p className="text-sm opacity-90">Ride: {priorityAlert.rideId}</p>
+        <Card
+          className="bg-emergency text-white border-emergency animate-pulse"
+          role="alert"
+          aria-live="assertive"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex gap-3">
+              <AlertTriangle className="w-6 h-6 shrink-0" aria-hidden />
+              <div>
+                <p className="font-bold text-lg">Priority alert</p>
+                <p className="text-sm opacity-95">{priorityAlert.message}</p>
+                <p className="text-xs opacity-80 mt-1">
+                  Ride ID: {priorityAlert.rideId}
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPriorityAlert(null)}
+              className="bg-white text-emergency hover:bg-emergency-light shrink-0"
+            >
+              Acknowledge
+            </Button>
           </div>
-          <button
-            onClick={() => setPriorityAlert(null)}
-            className="bg-white text-red-600 px-4 py-2 rounded font-bold"
-          >
-            Acknowledge
-          </button>
-        </div>
+        </Card>
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Active Rides" value={stats.activeRides} />
-        <StatCard label="Pending Rides" value={stats.pendingRides} />
-        <StatCard label="Available Riders" value={stats.availableRiders} />
-        <StatCard label="Zones Uncovered" value={stats.zonesUncovered} />
+        <AdminStatCard label="Active rides" value={stats.activeRides} />
+        <AdminStatCard label="Pending rides" value={stats.pendingRides} />
+        <AdminStatCard label="Available riders" value={stats.availableRiders} />
+        <AdminStatCard label="Zones uncovered" value={stats.zonesUncovered} />
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white rounded-lg shadow p-4">
-          <h2 className="font-bold text-lg mb-3">Live Map — Active Rides</h2>
+        <Card className="lg:col-span-2 overflow-hidden p-0">
+          <div className="p-4 border-b border-border">
+            <CardTitle>Live map — active rides</CardTitle>
+          </div>
           <LoadScript googleMapsApiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY}>
             <GoogleMap
               mapContainerStyle={mapContainerStyle}
@@ -265,34 +288,34 @@ export default function AdminOverview() {
               ))}
             </GoogleMap>
           </LoadScript>
-        </div>
+        </Card>
 
-        <div className="bg-white rounded-lg shadow p-4">
-          <h2 className="font-bold text-lg mb-3">Alert Feed</h2>
-          <div className="space-y-2 max-h-[420px] overflow-y-auto">
+        <Card>
+          <CardTitle className="mb-3">Alert feed</CardTitle>
+          <div
+            className="space-y-2 max-h-[420px] overflow-y-auto"
+            aria-live="polite"
+          >
             {alerts.length === 0 && (
-              <p className="text-gray-500 text-sm">No active alerts</p>
+              <p className="text-muted text-sm">No active alerts</p>
             )}
             {alerts.map((alert) => (
               <div
                 key={alert.id}
-                className={`p-3 rounded border text-sm ${
-                  alert.type === "wrong_rider"
-                    ? "bg-red-50 border-red-500 text-red-800"
-                    : alert.type === "uncovered_zone"
-                      ? "bg-amber-50 border-amber-500"
-                      : "bg-gray-50 border-gray-200"
-                }`}
+                className={cn(
+                  "p-3 rounded-lg border text-sm",
+                  alertStyles[alert.type] || alertStyles.pending_request,
+                )}
               >
                 <p className="font-semibold">{alert.message}</p>
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       </div>
 
-      <div className="bg-white rounded-lg shadow p-4">
-        <h2 className="font-bold text-lg mb-3">Zone Coverage</h2>
+      <Card>
+        <CardTitle className="mb-3">Zone coverage</CardTitle>
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
           {zones.map((zone) => {
             const color = getZoneColor(zone, ridersById);
@@ -303,29 +326,25 @@ export default function AdminOverview() {
             return (
               <div
                 key={zone.id}
-                className={`p-3 rounded border-2 ${zoneColorClasses[color]}`}
+                className="p-3 rounded-card border border-border bg-surface"
               >
-                <p className="font-bold">{zone.name}</p>
-                <p className="text-sm mt-1">
-                  {color} — Primary: {primaryName} | Backup: {backupName}
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <p className="font-semibold text-navy">{zone.name}</p>
+                  <StatusPill status={zoneStatusKey[color]} />
+                </div>
+                <p className="text-sm text-muted">
+                  Primary: {primaryName}
+                  <br />
+                  Backup: {backupName}
                 </p>
               </div>
             );
           })}
           {zones.length === 0 && (
-            <p className="text-gray-500">No zones configured yet.</p>
+            <p className="text-muted col-span-full">No zones configured yet.</p>
           )}
         </div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({ label, value }) {
-  return (
-    <div className="bg-white rounded-lg shadow p-4">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className="text-3xl font-bold text-[#1A1A2E]">{value}</p>
+      </Card>
     </div>
   );
 }

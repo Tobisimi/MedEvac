@@ -1,3 +1,29 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html {
+    @apply font-sans text-navy antialiased;
+  }
+
+  body {
+    @apply bg-surface text-navy m-0 min-h-screen;
+  }
+
+  *:focus-visible {
+    @apply outline-2 outline-offset-2 outline-info;
+  }
+}
+
+@layer components {
+  .page-shell {
+    @apply min-h-screen bg-surface pb-20;
+  }
+
+  .page-main {
+    @apply p-4 max-w-lg mx-auto w-full;
+  }
+}

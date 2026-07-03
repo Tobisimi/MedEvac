@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import AdminStatCard from "../../components/ui/AdminStatCard";
+import Button from "../../components/ui/Button";
+import { useToast } from "../../context/ToastContext";
 
 function avgMinutes(rows, startField, endField) {
   const diffs = rows
@@ -14,6 +18,7 @@ function avgMinutes(rows, startField, endField) {
 
 export default function AdminAnalytics() {
   const [rides, setRides] = useState([]);
+  const { toast } = useToast();
 
   useEffect(() => {
     supabase
@@ -57,45 +62,35 @@ export default function AdminAnalytics() {
     a.download = "medevac-rides.csv";
     a.click();
     URL.revokeObjectURL(url);
+    toast("Ride data exported.", "success");
   };
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-4">
-        <h2 className="text-xl font-bold">Analytics</h2>
-        <button
-          onClick={exportCsv}
-          className="bg-[#1A1A2E] text-white px-4 py-2 rounded font-bold text-sm"
-        >
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <h2 className="text-xl font-bold text-navy">Analytics</h2>
+        <Button variant="primary" size="sm" onClick={exportCsv}>
+          <Download className="w-4 h-4" aria-hidden />
           Export CSV
-        </button>
+        </Button>
       </div>
 
-      <div className="grid md:grid-cols-3 gap-4 mb-6">
-        <StatCard label="Rides Today" value={countSince(startOfDay)} />
-        <StatCard label="Rides This Week" value={countSince(startOfWeek)} />
-        <StatCard label="Rides This Month" value={countSince(startOfMonth)} />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <AdminStatCard label="Rides today" value={countSince(startOfDay)} />
+        <AdminStatCard label="Rides this week" value={countSince(startOfWeek)} />
+        <AdminStatCard label="Rides this month" value={countSince(startOfMonth)} />
       </div>
 
-      <div className="grid md:grid-cols-2 gap-4">
-        <StatCard
-          label="Avg Response Time (min)"
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <AdminStatCard
+          label="Avg response time (min)"
           value={avgResponse ?? "—"}
         />
-        <StatCard
-          label="Avg Pickup Time (min)"
+        <AdminStatCard
+          label="Avg pickup time (min)"
           value={avgPickup ?? "—"}
         />
       </div>
-    </div>
-  );
-}
-
-function StatCard({ label, value }) {
-  return (
-    <div className="bg-white rounded-lg p-4 shadow border">
-      <p className="text-sm text-gray-600">{label}</p>
-      <p className="text-3xl font-bold text-[#1A1A2E] mt-1">{value}</p>
     </div>
   );
 }

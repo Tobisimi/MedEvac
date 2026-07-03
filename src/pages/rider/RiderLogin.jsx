@@ -1,12 +1,17 @@
 import { useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useNavigate } from "react-router-dom";
+import AuthShell from "../../components/layout/AuthShell";
+import Input from "../../components/ui/Input";
+import Button from "../../components/ui/Button";
+import { useToast } from "../../context/ToastContext";
 
 export default function RiderLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -18,14 +23,14 @@ export default function RiderLogin() {
     });
 
     if (error) {
-      alert(error.message);
+      toast(error.message, "error");
       setLoading(false);
       return;
     }
 
     const userId = data.user?.id;
     if (!userId) {
-      alert("Login succeeded but no user ID was returned. Try again.");
+      toast("Login succeeded but no user ID was returned. Try again.", "error");
       setLoading(false);
       return;
     }
@@ -38,10 +43,9 @@ export default function RiderLogin() {
 
     if (riderError) {
       await supabase.auth.signOut();
-      alert(
-        `Could not read rider profile: ${riderError.message}\n\n` +
-          "This is often caused by Row Level Security on the riders table. " +
-          "Run supabase_fix_rider_login.sql in Supabase SQL Editor.",
+      toast(
+        `Could not read rider profile: ${riderError.message}. This is often caused by Row Level Security on the riders table. Run supabase_fix_rider_login.sql in Supabase SQL Editor.`,
+        "error",
       );
       setLoading(false);
       return;
@@ -49,12 +53,10 @@ export default function RiderLogin() {
 
     if (!rider) {
       await supabase.auth.signOut();
-      alert(
-        "No rider profile exists for this login.\n\n" +
-          `Your auth user ID is:\n${userId}\n\n` +
-          "In Supabase: Table Editor → riders → add a row whose id column is exactly that ID " +
-          "(copy it from Authentication → Users → your rider → User UID).\n\n" +
-          "Or run supabase_fix_rider_login.sql for step-by-step help.",
+      toast(
+        `No rider profile exists for this login. Your auth user ID is ${userId}. In Supabase: Table Editor → riders → add a row whose id column matches that ID. Or run supabase_fix_rider_login.sql for step-by-step help.`,
+        "error",
+        8000,
       );
       setLoading(false);
       return;
@@ -62,8 +64,9 @@ export default function RiderLogin() {
 
     if (!rider.is_verified) {
       await supabase.auth.signOut();
-      alert(
+      toast(
         "Your account is pending verification by the MedEvac team.",
+        "warning",
       );
       setLoading(false);
       return;
@@ -74,37 +77,36 @@ export default function RiderLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md">
-        <h1 className="text-2xl font-bold text-[#C0392B] text-center">
-          MedEvac Rider
-        </h1>
-        <form onSubmit={handleLogin} className="space-y-3 mt-4">
-          <input
-            type="email"
-            placeholder="Email"
-            required
-            className="w-full p-2 border rounded"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            required
-            className="w-full p-2 border rounded"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-[#1A1A2E] text-white py-3 rounded font-bold min-h-[48px]"
-          >
-            {loading ? "Logging in..." : "Login as Rider"}
-          </button>
-        </form>
-      </div>
-    </div>
+    <AuthShell title="Rider login" subtitle="Sign in to receive emergency dispatches">
+      <form onSubmit={handleLogin} className="space-y-4">
+        <Input
+          label="Email"
+          type="email"
+          name="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Input
+          label="Password"
+          type="password"
+          name="password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <Button
+          type="submit"
+          variant="primary"
+          size="block"
+          loading={loading}
+          disabled={loading}
+        >
+          Login as rider
+        </Button>
+      </form>
+    </AuthShell>
   );
 }
