@@ -168,9 +168,32 @@ export default function PatientRideTracking() {
     };
 
     fetchRiderLocation();
+
+    const riderLocChannel = supabase
+      .channel(`rider-location-${rider.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "riders",
+          filter: `id=eq.${rider.id}`,
+        },
+        (payload) => {
+          const { current_lat, current_lng } = payload.new;
+          if (current_lat != null && current_lng != null) {
+            setRiderLocation({ lat: current_lat, lng: current_lng });
+          }
+        },
+      )
+      .subscribe();
+
     const interval = setInterval(fetchRiderLocation, 5000);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      supabase.removeChannel(riderLocChannel);
+    };
   }, [rider?.id]);
 
   useEffect(() => {

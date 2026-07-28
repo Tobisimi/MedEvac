@@ -200,41 +200,13 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.wrong_rider_reports;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
+ALTER TABLE public.hospitals
+  ADD COLUMN IF NOT EXISTS google_place_id TEXT;
+
 -- ── Demo seed (only when tables are empty) ───────────────────
+-- Hospitals are discovered from the patient's GPS via Google Places / OSM.
+-- No fixed-location hospital seed data.
 
 INSERT INTO public.zones (id, name, status)
-SELECT gen_random_uuid(), 'Lagos Zone 1', 'green'
+SELECT gen_random_uuid(), 'Default Zone', 'green'
 WHERE NOT EXISTS (SELECT 1 FROM public.zones);
-
-INSERT INTO public.hospitals (name, address, lat, lng, phone_number, whatsapp_number, zone_id)
-SELECT
-  'General Hospital Lagos',
-  'Lagos Island, Lagos',
-  6.5244,
-  3.3792,
-  '+2348012345678',
-  '+2348012345678',
-  (SELECT id FROM public.zones ORDER BY name LIMIT 1)
-WHERE NOT EXISTS (SELECT 1 FROM public.hospitals);
-
-INSERT INTO public.hospitals (name, address, lat, lng, phone_number, whatsapp_number, zone_id)
-SELECT
-  'St. Mary''s Medical Center',
-  'Surulere, Lagos',
-  6.4969,
-  3.3539,
-  '+2348012345679',
-  '+2348012345679',
-  (SELECT id FROM public.zones ORDER BY name LIMIT 1)
-WHERE (SELECT COUNT(*) FROM public.hospitals) < 2;
-
-INSERT INTO public.hospitals (name, address, lat, lng, phone_number, whatsapp_number, zone_id)
-SELECT
-  'Lagos University Teaching Hospital',
-  'Idi-Araba, Lagos',
-  6.5158,
-  3.3714,
-  '+2348012345680',
-  '+2348012345680',
-  (SELECT id FROM public.zones ORDER BY name LIMIT 1)
-WHERE (SELECT COUNT(*) FROM public.hospitals) < 3;

@@ -4,17 +4,33 @@ import { Bot, Building2 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import EmergencyButton from "../../components/EmergencyButton";
 import InstallPrompt from "../../components/InstallPrompt";
-import { findNearestHospitals } from "../../lib/geo";
+import { fetchNearbyHospitals } from "../../lib/geo";
 import PageHeader from "../../components/layout/PageHeader";
 import PatientBottomNav from "../../components/layout/PatientBottomNav";
 import HospitalCard from "../../components/cards/HospitalCard";
 import { SkeletonCard } from "../../components/ui/Skeleton";
 import Card from "../../components/ui/Card";
 
+function getCurrentPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Geolocation not supported"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 0,
+    });
+  });
+}
+
 export default function PatientHome() {
   const [patientName, setPatientName] = useState("");
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [loadingHospitals, setLoadingHospitals] = useState(true);
   const [nearestHospitals, setNearestHospitals] = useState([]);
+  const [locationError, setLocationError] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -35,24 +51,27 @@ export default function PatientHome() {
         .maybeSingle();
 
       setPatientName(patient?.full_name || "Patient");
-
-      const { data: hospitals } = await supabase.from("hospitals").select("*");
-
-      const loadHospitals = (lat, lng) => {
-        setNearestHospitals(findNearestHospitals(hospitals || [], lat, lng, 3));
-      };
-
-      if (navigator.geolocation && hospitals?.length) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) =>
-            loadHospitals(pos.coords.latitude, pos.coords.longitude),
-          () => setNearestHospitals((hospitals || []).slice(0, 3)),
-        );
-      } else {
-        setNearestHospitals((hospitals || []).slice(0, 3));
-      }
-
       setCheckingAuth(false);
+
+      setLoadingHospitals(true);
+      setLocationError("");
+
+      try {
+        const pos = await getCurrentPosition();
+        const hospitals = await fetchNearbyHospitals(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          3,
+        );
+        setNearestHospitals(hospitals);
+      } catch {
+        setLocationError(
+          "Allow location access to see real hospitals near you.",
+        );
+        setNearestHospitals([]);
+      } finally {
+        setLoadingHospitals(false);
+      }
     };
 
     checkAuth();
@@ -93,21 +112,22 @@ export default function PatientHome() {
         <EmergencyButton />
 
         <div className="mt-8">
-          <h2 className="font-semibold text-navy mb-3">Nearest Hospitals</h2>
-          {nearestHospitals.length ? (
+          <h2 className="font-semibold text-navy mb-3">Nearest hospitals</h2>
+          {loadingHospitals ? (
+            <div className="space-y-3">
+              <SkeletonCard />
+              <SkeletonCard />
+              <SkeletonCard />
+            </div>
+          ) : nearestHospitals.length ? (
             <div className="space-y-3">
               {nearestHospitals.map((h) => (
                 <HospitalCard
-                  key={h.id}
+                  key={h.placeId || h.id}
                   name={h.name}
-                  distance={
-                    h.distanceKm != null
-                      ? `${h.distanceKm.toFixed(1)} km`
-                      : "Nearby"
-                  }
-                  eta={
-                    h.etaMinutes != null ? `${h.etaMinutes} min` : "—"
-                  }
+                  address={h.address}
+                  distance={`${h.distanceKm.toFixed(1)} km`}
+                  eta={`${h.etaMinutes} min`}
                 />
               ))}
             </div>
@@ -118,8 +138,8 @@ export default function PatientHome() {
                 aria-hidden
               />
               <p className="text-muted text-sm">
-                No hospitals found nearby right now. Emergency help is still
-                available using the button above.
+                {locationError ||
+                  "No hospitals found within 25 km. Emergency help is still available using the button above."}
               </p>
             </Card>
           )}
